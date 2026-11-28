@@ -4,10 +4,11 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 ## Baseline preconditions
 
-- Run `node scripts/check-state-machines.ts` and `npm run check` from the repository root with exit code `0`.
+- Run `npm run check` from the repository root with exit code `0` (already executes `tests/link-graph.test.ts` and `scripts/check-state-machines.ts` invariants).
 - Pick a unique `RUN_ID` and launch an isolated Vite dev server with `node .agents/skills/verify-hub-app/scripts/control-hub.ts launch --run-id "$RUN_ID"`.
 - Store proof artifacts in `EVIDENCE_DIR` outside `/tmp/hub-verify-$RUN_ID` (for example `/tmp/hub-evidence-$RUN_ID`).
 - Run `node .agents/skills/verify-hub-app/scripts/control-hub.ts doctor --run-id "$RUN_ID"` and require `"status": "healthy"` for the current checkout and commit.
+- Drive only the journey(s) or `--journey layout --route <hash>` slice affected by your change unless verifying a cross-cutting router/shell change (`--journey all`).
 - Drive each browser run in a fresh Chromium `--user-data-dir` so `hpc4:learning:v1` and `hpc4-hub.practice.act1` start empty and never touch a user's personal profile.
 - Never drive a Vite server that was not started by the current verification run.
 

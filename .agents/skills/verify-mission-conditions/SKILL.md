@@ -5,7 +5,14 @@ description: Verify HPC4 Hub Practice mission unlocks and win conditions when ch
 
 # Mission win conditions
 
-From the repository root run `bash formal/check.sh Mission`, then `npm test`. The formal command bootstraps checksum-pinned TLC 1.7.4 and Zulu JRE 21.0.8 on Linux x86_64 into `${XDG_CACHE_HOME:-$HOME/.cache}/hub-formal` (Bash, `curl`, `tar`, and `sha256sum`; first run needs network). Read every TLA+ result with the pstack `/statechart` skill. In `formal/Mission/`, use `Mission.tla`, `Mission.cfg`, and `view.mjs`; compare the whole-machine overview and close-ups in `charts.md`.
+For TypeScript transition changes in the files above, run from the repository root:
+
+```sh
+bash formal/check.sh Mission
+node --test tests/practice-game.test.ts tests/practice-replay.test.ts tests/practice-shell.test.ts
+```
+
+`formal/check.sh` bootstraps checksum-pinned TLC 1.7.4 and Zulu JRE 21.0.8 on Linux x86_64 into `${XDG_CACHE_HOME:-$HOME/.cache}/hub-formal` (Bash, `curl`, `tar`, and `sha256sum`; first run needs network). Do **not** read `formal/Mission/{Mission.tla,Mission.cfg,view.mjs,charts.md}` on routine TypeScript changes unless TLC fails or modeled transitions changed.
 
 ## Code and step boundaries
 
@@ -23,6 +30,6 @@ One action is one synchronous `Game` submission with observation, or a mission s
 
 The model does not check other pipeline compositions, general command failures, help, redirects, nested submissions, `unlockAll` jumps, reselect/reset, storage reload, Missions 03–06, other paths, or feedback prose/rendering. The result checks this finite model under these assumptions, not full equivalence to production TypeScript. `tests/practice-game.test.ts` plays both pipeline orders and checks feedback and persistent credit; `tests/practice-replay.test.ts` replays Missions 01–06 end-to-end; `tests/practice-shell.test.ts` checks frozen per-stage `vfsAtExecution` snapshots across redirects and mutations.
 
-## Prove and maintain
+## Spec-only maintenance (`.tla` edits only)
 
-Run `bash formal/check.sh Mission reveal`, then `leftover`, `content`, `identity`, and `pipeline` in the same argument position. Expect `RevealBeforeRead` for `reveal`, `InstallResponsiveness` for `identity`, and `InstallSoundness` for `leftover`, `content`, and `pipeline`, not a tool error. The `pipeline` variant trusts final download presence and wrongly awards on `./diag.sh | rm ~/downloads/diag.sh`. Rerun `bash formal/check.sh Mission` afterwards. For each trace, replay the equivalent commands through `Game.run` (`tests/practice-game.test.ts`) and compare the affected state, not just stdout; for `pipeline`, compare launch and final download presence as well as credit and feedback. A mismatch means inspect the projection or an excluded command before declaring a product bug. Report a confirmed counterexample, including its commands and affected guard, rather than weakening the property. Use `/maintain-formal-verification-skill` after intentional changes and advance the sync commit only after the step map, tests, counterexamples, and charts match the new revision.
+Run negative-control variants **only when editing `formal/Mission/`** (`reveal`, `leftover`, `content`, `identity`, and `pipeline` as the second argument to `bash formal/check.sh Mission`). Expect `RevealBeforeRead` for `reveal`, `InstallResponsiveness` for `identity`, and `InstallSoundness` for `leftover`, `content`, and `pipeline`, not a tool error. The `pipeline` variant trusts final download presence and wrongly awards on `./diag.sh | rm ~/downloads/diag.sh`. Rerun `bash formal/check.sh Mission` afterwards. When investigating a counterexample, replay the equivalent commands through `Game.run` (`tests/practice-game.test.ts`) and compare the affected state, not just stdout; for `pipeline`, compare launch and final download presence as well as credit and feedback. Never weaken an invariant to silence a real counterexample. Regenerate `charts.md` and advance the sync commit only when modeled states or transitions change.

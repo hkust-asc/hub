@@ -13,10 +13,10 @@ Use Vite reload, reader-paced `Prev` / `Next` (`←` / `→`), `Auto` playback, 
 
 1. Pick one learner question and write the misconception the scenario should correct. Read [CONTEXT.md](CONTEXT.md) and [DIRECTION.md](DIRECTION.md).
 2. Inspect current code and worktree changes. Preserve unrelated work. Reuse an existing subject or block primitive before adding one.
-3. Author pure per-step states (`evaluate(stepIndex, beatProgress, variant, compact)`), HUD state invariants, and `"What changed"` deltas before polishing causal packet motion. Keep published facts, illustrative choices, and unknowns distinguishable.
+3. Author pure per-step states (`evaluate(stepIndex, beatProgress, variant, compact)`), HUD state invariants, and `"What changed"` deltas on one representative step slice first; confirm visual density and resting states before polishing secondary packet motion or adding primitives. Keep published facts, illustrative choices, and unknowns distinguishable.
 4. Validate dual-mode (`wide` and `compact`) bounds and wire routing with `validateStageSpec` in [tests/model.test.ts](tests/model.test.ts). Do not add external layout or animation libraries.
 5. Run `npm run check`. Use `npm test` while iterating on the state model.
-6. Run `npm run dev -- --host 127.0.0.1`, open the local page, interact with it, inspect screenshots, and check actual element bounds across `320`, `390`, `768`, `1152`, and `1440` CSS pixels. A successful build does not prove text fits inside its box.
+6. Launch an isolated preview via `.agents/skills/verify-hub-app/scripts/control-hub.ts` (or `npm run dev -- --host 127.0.0.1`), interact with the touched scenario, and check element bounds across `320`, `390`, `768`, `1152`, and `1440` CSS pixels (`control-hub.ts drive --journey layout --route "#lesson/<id>"`). A successful build does not prove text fits inside its box.
 7. Review the acceptance checks below. Revise the scenario before generating more assets.
 8. Summarize changed behavior, checks actually run, remaining limitations, and any specific human review needed. Stop temporary preview processes when finished.
 
@@ -48,13 +48,14 @@ Add focused tests to [tests/model.test.ts](tests/model.test.ts) covering state i
 
 ### Browser gate
 
-These are browser checks, not part of `npm run check`:
+These are browser checks, not part of `npm run check`. When editing a single scenario (`src/<lesson>/story.ts`), run the checks below for **that scenario**; sweep all scenarios and Explore views only when shared `src/stage/`, `src/iso.ts`, or `src/scene.ts` changes:
 
-- Step forward and backward (`←` / `→` and step pills) across every scenario. Every step must settle cleanly at `beatProgress = 1` without leaving stale packets or wires.
-- In **Host to GPU**, toggle **Local** and **Cross-socket** during Copy in/out, and test **Fit** (`0`) to zoom out to the full A30 board and back. Host RAM retains Input after H2D; GPU HBM2 retains Result after D2H; buffers clear on Finish.
-- In **SSH & tmux**, verify that foreground execution stops after the SSH drop while detached `tmux: sim` advances and writes `~/sim_result.txt` on reattach.
-- In **Streams & redirection**, verify that Step 3 (`Predict 2>`) holds on the `?` anticipation state before Step 4 reveals the quiet terminal and separated files.
+- Step forward and backward (`←` / `→` and step pills) across the touched scenario. Every step must settle cleanly at `beatProgress = 1` without leaving stale packets or wires.
+- Scenario-specific invariants (when touching that scenario or shared stage code):
+  - **Host to GPU**: toggle **Local** and **Cross-socket** during Copy in/out, and test **Fit** (`0`) to zoom out to the full A30 board and back. Host RAM retains Input after H2D; GPU HBM2 retains Result after D2H; buffers clear on Finish.
+  - **SSH & tmux**: foreground execution stops after the SSH drop while detached `tmux: sim` advances and writes `~/sim_result.txt` on reattach.
+  - **Streams & redirection**: Step 3 (`Predict 2>`) holds on the `?` anticipation state before Step 4 reveals the quiet terminal and separated files.
 - Toggle **Inspect** (`I` or clicking any component) with mouse and keyboard (`Tab`, `Enter`, `Escape`). Leaving Inspect must preserve the active step and Autoplay intent.
 - Check `prefers-reduced-motion: reduce`: steps snap immediately to their resting state (`beatProgress = 1`) with static routes and arrowheads, and Autoplay still advances after reading dwell.
 - Check `320`, `390`, `768`, `1152`, and `1440` CSS pixels wide: zero horizontal page overflow, zero text clipping outside entity boxes, and zero title/badge collisions.
-- Leave the scenario and check normal Explore scenes (`#cluster`, `#a30`), Explode toggle, view reset, navigation drawer, and SVG export.
+- If shared routing, Explore scenes, or stage chrome changed, also check Explore (`#cluster`, `#a30`), Explode toggle, view reset, navigation drawer, and SVG export.
