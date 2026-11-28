@@ -274,7 +274,7 @@ export function evaluateCacheFrame(
       panel: {
         label: isIkj ? 'Reordered C loop (ikj)' : 'Naive C loop (ijk)',
         command: isIkj
-          ? 'for (i) for (k) { a = A[i*N+k]; for (j) C[i*N+j] += a * B[k*N+j]; }'
+          ? 'memset(C, 0, bytes); for (i) for (k) { a = A[i*N+k]; for (j) C[i*N+j] += a * B[k*N+j]; }'
           : 'for (i) for (j) { sum = 0; for (k) sum += A[i*N+k] * B[k*N+j]; C[i*N+j] = sum; }',
         lines: [
           {
@@ -648,22 +648,22 @@ export function evaluateCacheFrame(
     if (!isIkj) {
       return {
         title: 'Why L1 cannot save B[0][1..7] for the next column j = 1',
-        body: 'At N = 2048, one column sweep touches 2048 cache lines (128 KB)—four times larger than a 32 KB L1d cache. Line 0 is evicted long before k finishes, so column j = 1 must fetch Line 0 from DDR5 all over again.',
+        body: 'At N = 2048, one column sweep touches 2048 cache lines (128 KB)—four times larger than a 32 KB L1d cache. Line 0 is evicted from L1d long before k finishes, so column j = 1 must reload Line 0 from slower cache/DRAM levels (and off-chip DDR5 once sweeps exceed lower caches).',
         panel: {
           label: 'Column j = 1 starts over',
           command: 'for (k = 0; k < 2048; k++) sum += A[k] * B[k*2048 + 1];',
           lines: [
-            { text: 'B[0][1] misses again—its earlier 64 B line was evicted', tone: 'coral' },
+            { text: 'B[0][1] misses L1d again—its earlier 64 B line was evicted', tone: 'coral' },
           ],
         },
         changes: [
           { kind: 'remove', text: 'Evicted Line 0 from 32 KB L1d before column j=0 finished 2048 rows' },
-          { kind: 'add', text: 'Re-fetched Line 0 from DDR5 on j=1 (8× redundant B reads)' },
+          { kind: 'add', text: 'Reloaded Line 0 into L1d on j=1 (8× L1 fills; DDR5 misses when sweeps exceed lower caches)' },
         ],
         hud: [
           { label: 'Col footprint', value: '128 KB > 32 KB L1d', tone: 'bad' },
           { label: 'Line 0 fate', value: 'Evicted < j=1', tone: 'bad' },
-          { label: 'B reads / row', value: '8× re-fetched', tone: 'bad' },
+          { label: 'L1 line fills', value: '8× reloaded', tone: 'bad' },
         ],
         entities: {
           dram: { tone: 'coral', emphasis: true, subtitle: 'Re-fetched on j=1' },
@@ -823,8 +823,8 @@ export function evaluateCacheFrame(
   // Step 4: Roofline & traffic summary
   if (!isIkj) {
     return {
-      title: 'Memory wall: same 2N³ FLOPs, 8× the off-chip byte tax',
-      body: 'Naive ijk spends most cycles waiting on 64-byte DDR5 transfers whose extra 7 doubles get evicted unused, pinning performance under the memory-bandwidth roof. Switch to Row stream (ikj) above to compare.',
+      title: 'Memory wall: same 2N³ FLOPs, 8× the cache-line traffic',
+      body: 'Naive ijk loads 64 bytes into L1d for every single 8-byte B double, wasting 7 of 8 values per fill; once sweeps overflow lower caches too, FMA units stall under the DRAM bandwidth roof. Switch to Row stream (ikj) above to compare.',
       panel: {
         label: 'Compare against ikj locally',
         command: 'gcc -O3 -std=c11 gemm.c -o gemm && ./gemm --order ijk',
@@ -833,7 +833,7 @@ export function evaluateCacheFrame(
         ],
       },
       changes: [
-        { kind: 'change', text: 'Only 12.5% of each B cache line feeds FMA; DDR5 bandwidth caps GFLOP/s' },
+        { kind: 'change', text: 'Only 12.5% of each 64 B B-line fill feeds FMA; hierarchy/DRAM bandwidth caps GFLOP/s' },
         { kind: 'change', text: 'Switch Loop order to Row stream (ikj) to compare identical 2N³ math' },
       ],
       hud: [
@@ -846,7 +846,7 @@ export function evaluateCacheFrame(
         'line-b0': {
           tone: 'amber',
           badge: '8 B / 64 B',
-          rows: [{ kind: 'kv', key: 'Cost', value: compact ? '64 B per 1 FMA' : '64 B DRAM traffic per 1 B[k][j]', tone: 'amber', highlight: true }],
+          rows: [{ kind: 'kv', key: 'Cost', value: compact ? '64 B per 1 FMA' : '64 B line fill per 1 B[k][j]', tone: 'amber', highlight: true }],
         },
         'line-b1': {
           tone: 'amber',
@@ -893,8 +893,8 @@ export function evaluateCacheFrame(
   }
 
   return {
-    title: 'Roofline payoff: 8× less B traffic unlocks SIMD compute',
-    body: 'Reordering two loop headers keeps the exact same 2N³ FLOPs and FP64 result while cutting B-matrix DRAM traffic by 8× and letting -O3 vectorize the contiguous j loop.',
+    title: 'Roofline payoff: 8× fewer B line fills unlock SIMD compute',
+    body: 'Reordering two loop headers keeps the exact same 2N³ FLOPs and FP64 result while cutting B-matrix L1 line fills by 8× (streaming sequentially from DRAM) and letting -O3 vectorize the contiguous j loop.',
     panel: {
       label: 'Measure locally on Stage 1',
       command: 'gcc -O3 -std=c11 gemm.c -o gemm && ./gemm --order ikj',
@@ -903,7 +903,7 @@ export function evaluateCacheFrame(
       ],
     },
     changes: [
-      { kind: 'change', text: '100% cache-line utilization cuts B-matrix DDR5 reads by 8×' },
+      { kind: 'change', text: '100% cache-line utilization cuts B-matrix L1 line fills by 8×' },
       { kind: 'add', text: 'Contiguous j loop unlocks compiler SIMD vectorization (-O3)' },
     ],
     hud: [
@@ -912,11 +912,11 @@ export function evaluateCacheFrame(
       { label: 'Wall speedup', value: '5–10× faster', tone: 'good' },
     ],
     entities: {
-      dram: { tone: 'green', emphasis: true, subtitle: '8× less B traffic' },
+      dram: { tone: 'green', emphasis: true, subtitle: 'Sequential stream' },
       'line-b0': {
         tone: 'green',
         badge: '64 B / 64 B',
-        rows: [{ kind: 'kv', key: 'Cost', value: compact ? '64 B per 8 FMAs' : '64 B DRAM traffic feeds 8 B[k][j]', tone: 'green', highlight: true }],
+        rows: [{ kind: 'kv', key: 'Cost', value: compact ? '64 B per 8 FMAs' : '64 B line fill feeds 8 B[k][j]', tone: 'green', highlight: true }],
       },
       'line-b1': {
         tone: 'green',

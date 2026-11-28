@@ -59,14 +59,22 @@ test('cluster onboarding mission evaluates end-to-end against real @malsuryc/san
   assert.equal(session.jobs[0]?.state, 'F')
   assert.equal((await session.evaluateMission())!.completed, false)
 
-  // Checkpoint 1: survey cluster partitions and modules
+  // Checkpoint 1: echoed words must not satisfy survey; real login01 commands do
+  await session.run('echo sinfo')
+  await session.run('echo module avail')
+  assert.equal((await session.evaluateMission())!.checkpoints[0]?.passed, false)
+
   await session.run('sinfo')
   await session.run('module avail')
   let evalState = (await session.evaluateMission())!
   assert.equal(evalState.checkpoints[0]?.passed, true)
   assert.equal(evalState.checkpoints[1]?.passed, false)
 
-  // Checkpoint 2: failing one-shot srun must not satisfy GPU probe; valid srun on gpu-a30 does
+  // Checkpoint 2: non-A30 partition or failing one-shot srun must not satisfy GPU probe; valid srun on gpu-a30 does
+  const wrongPartitionSrun = await session.run('srun -p gpu-4090d -G 1 nvidia-smi')
+  assert.equal(wrongPartitionSrun.exitCode, 0)
+  assert.equal((await session.evaluateMission())!.checkpoints[1]?.passed, false)
+
   const badSrun = await session.run('srun -p gpu-a30 -G 1 nonexistent_probe_binary')
   assert.notEqual(badSrun.exitCode, 0)
   assert.equal((await session.evaluateMission())!.checkpoints[1]?.passed, false)
@@ -83,6 +91,24 @@ test('cluster onboarding mission evaluates end-to-end against real @malsuryc/san
   assert.equal(evalState.checkpoints[2]?.passed, true)
   assert.equal(evalState.checkpoints[3]?.passed, false)
 
+  // Checkpoint 4 negative control: interactive srun report + unrelated cuda/12.8 batch job must not pass
+  await session.run(
+    'srun -p gpu-a30 -G 1 bash -c \'module load cuda/12.8 && REPORT=/scratch/cadet/onboarding/a30_report.txt && echo "job_id=$SLURM_JOB_ID host=$(hostname)" > "$REPORT" && nvidia-smi -L >> "$REPORT" && vec_bench --n 4096 >> "$REPORT"\'',
+  )
+  await session.writeFile(
+    '/home/cadet/onboarding/noop_a30.sbatch',
+    `#!/bin/bash
+#SBATCH --job-name=noop
+#SBATCH --partition=gpu-a30
+#SBATCH --gpus-per-node=1
+#SBATCH --output=/scratch/cadet/onboarding/slurm-%j.out
+module load cuda/12.8
+`,
+  )
+  await session.run('sbatch noop_a30.sbatch')
+  await session.flushJobs()
+  assert.equal((await session.evaluateMission())!.checkpoints[3]?.passed, false)
+
   // Checkpoint 4: fix first_a30.sbatch and submit to gpu-a30
   await session.writeFile(
     '/home/cadet/onboarding/first_a30.sbatch',
@@ -98,7 +124,7 @@ test('cluster onboarding mission evaluates end-to-end against real @malsuryc/san
 module load cuda/12.8
 
 REPORT="/scratch/cadet/onboarding/a30_report.txt"
-echo "host=$(hostname)" > "$REPORT"
+echo "job_id=\${SLURM_JOB_ID:-none} host=$(hostname)" > "$REPORT"
 nvidia-smi -L >> "$REPORT"
 vec_bench --n 4096 >> "$REPORT"
 `,
@@ -125,10 +151,15 @@ test('cluster onboarding interactive srun --pty also satisfies GPU probe and int
   const enterPty = await session.run('srun -p gpu-a30 -G 1 --pty /bin/bash')
   assert.equal(enterPty.exitCode, 0)
   assert.equal(session.host, 'gpu01')
+  // Survey commands executed on gpu01 must not satisfy Checkpoint 1 ("from login01")
+  await session.run('sinfo')
+  await session.run('module avail')
+  assert.equal((await session.evaluateMission())!.checkpoints[0]?.passed, false)
   await session.run('exit')
   assert.equal(session.host, 'login01')
 
   const evalAfterPty = (await session.evaluateMission())!
+  assert.equal(evalAfterPty.checkpoints[0]?.passed, false)
   assert.equal(evalAfterPty.checkpoints[1]?.passed, true)
 
   // ProgressStore + clearClusterSandboxStorage isolation

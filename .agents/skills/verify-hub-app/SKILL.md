@@ -9,9 +9,10 @@ This skill drives the live HPC4 Hub Vite web application on an isolated localhos
 
 ## Static preflight
 
-Run the fast deterministic check from the repository root before booting a browser:
+Run the fast deterministic check from the repository root before booting a browser (installing dependencies first in a fresh git worktree):
 
 ```sh
+[ -d node_modules ] || npm ci
 npm run check
 ```
 

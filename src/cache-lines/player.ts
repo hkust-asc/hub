@@ -18,7 +18,7 @@ export const lesson: StageScenarioOptions<CacheVariant> = {
     ],
   },
   footer: {
-    note: '64 B cache line (8 × FP64) · Illustrative 3-row slice at N = 2048',
+    note: '2-level schematic (DDR5 ↔ 32 KB L1d, L2/L3 omitted) · 64 B line (8 × FP64) at N = 2048',
     sourceLabel: 'Open Stage 1 cache lab',
     sourceHref: 'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html#cache',
   },

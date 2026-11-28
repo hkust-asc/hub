@@ -24,6 +24,80 @@ export const CLUSTER_SANDBOX_STARTERS: readonly string[] = [
   'sacct',
 ]
 
+/**
+ * Splits a shell command line on unquoted `;`, `&&`, `||`, `|`, and `&`,
+ * tokenizes each simple command, and strips leading `env` / `KEY=VALUE` prefixes.
+ */
+function parseInvokedCommands(commandLine: string): string[][] {
+  const segments: string[][] = []
+  let current: string[] = []
+  let token = ''
+  let quote: "'" | '"' | null = null
+  let escaped = false
+  let tokenStarted = false
+
+  const pushToken = () => {
+    if (tokenStarted) {
+      current.push(token)
+      token = ''
+      tokenStarted = false
+    }
+  }
+  const pushSegment = () => {
+    pushToken()
+    let idx = 0
+    if (current[idx] === 'env') idx++
+    while (idx < current.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(current[idx]!)) {
+      idx++
+    }
+    if (idx < current.length) segments.push(current.slice(idx))
+    current = []
+  }
+
+  for (let i = 0; i < commandLine.length; i++) {
+    const ch = commandLine[i]!
+    if (escaped) {
+      token += ch
+      tokenStarted = true
+      escaped = false
+      continue
+    }
+    if (ch === '\\' && quote !== "'") {
+      escaped = true
+      tokenStarted = true
+      continue
+    }
+    if (quote) {
+      if (ch === quote) quote = null
+      else token += ch
+      tokenStarted = true
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      tokenStarted = true
+      continue
+    }
+    if (/\s/.test(ch)) {
+      pushToken()
+      continue
+    }
+    if (ch === ';') {
+      pushSegment()
+      continue
+    }
+    if (ch === '|' || ch === '&') {
+      if (commandLine[i + 1] === ch) i++
+      pushSegment()
+      continue
+    }
+    token += ch
+    tokenStarted = true
+  }
+  pushSegment()
+  return segments
+}
+
 export const STARTER_ONBOARDING_SCRIPT = `#!/bin/bash
 #SBATCH --job-name=a30-onboard
 #SBATCH --partition=cpu
@@ -40,7 +114,7 @@ export const STARTER_ONBOARDING_SCRIPT = `#!/bin/bash
 #   3. Load cuda/12.8 inside this batch shell (sbatch starts a clean shell!)
 
 REPORT="/scratch/cadet/onboarding/a30_report.txt"
-echo "host=$(hostname)" > "$REPORT"
+echo "job_id=\${SLURM_JOB_ID:-none} host=$(hostname)" > "$REPORT"
 nvidia-smi -L >> "$REPORT"
 vec_bench --n 4096 >> "$REPORT"
 `
@@ -88,13 +162,13 @@ export const clusterOnboardingMission: MissionSpec = {
     'Start on `login01` with `sinfo` and `module avail`. Running `nvidia-smi` directly on `login01` fails because the shared login node has 0 GPUs.',
     'Test a real compute allocation with `srun -p gpu-a30 -G 1 nvidia-smi` (or open an interactive node shell with `srun -p gpu-a30 -G 1 --pty /bin/bash`, run `nvidia-smi`, then `exit`).',
     'Create the parallel-storage output folder before submitting: `mkdir -p /scratch/cadet/onboarding`.',
-    'In `first_a30.sbatch`, set `#SBATCH --partition=gpu-a30`, `#SBATCH --gpus-per-node=1`, `#SBATCH --output=/scratch/cadet/onboarding/slurm-%j.out`, and add `module load cuda/12.8` above `vec_bench` (`sbatch` starts a clean shell on `gpu01`).',
+    'In `first_a30.sbatch`, set `#SBATCH --partition=gpu-a30`, `#SBATCH --gpus-per-node=1`, `#SBATCH --output=/scratch/cadet/onboarding/slurm-%j.out`, and add `module load cuda/12.8` above `vec_bench` while keeping the `job_id=${SLURM_JOB_ID:-none}` report header intact (`sbatch` starts a clean shell on `gpu01`).',
   ],
   checkpoints: [
     {
       id: 'survey-cluster',
       label: 'Survey partitions & modules from login01',
-      detail: 'Run `sinfo` and `module avail` to inspect node families and available toolkits.',
+      detail: 'Run `sinfo` and `module avail` on `login01` to inspect node families and available toolkits.',
     },
     {
       id: 'probe-srun-gpu',
@@ -109,61 +183,70 @@ export const clusterOnboardingMission: MissionSpec = {
     {
       id: 'verified-a30-batch',
       label: 'Complete first_a30.sbatch on gpu-a30 with cuda/12.8',
-      detail: 'Submit `sbatch first_a30.sbatch` and write verified NVIDIA A30 + `cuda-12.8` output to `/scratch/cadet/onboarding/a30_report.txt`.',
+      detail: 'Submit `sbatch first_a30.sbatch` so that batch job writes `job_id=$SLURM_JOB_ID`, `NVIDIA A30`, and `cuda-12.8` output to `/scratch/cadet/onboarding/a30_report.txt`.',
     },
   ],
   async evaluate(state) {
-    const sawPartitions = state.commands.some(
-      c => c.exitCode === 0 && /\b(sinfo|scontrol)\b/.test(c.command),
+    const isHelpFlag = (arg: string) => arg === '-h' || arg === '--help'
+    const isPartitionSurvey = (argv: readonly string[]) =>
+      !argv.some(isHelpFlag) &&
+      (argv[0] === 'sinfo' ||
+        (argv[0] === 'scontrol' &&
+          argv[1] === 'show' &&
+          ['partition', 'partitions', 'node', 'nodes'].includes(argv[2] ?? '')))
+    const isModuleSurvey = (argv: readonly string[]) =>
+      !argv.some(isHelpFlag) &&
+      (argv[0] === 'module' || argv[0] === 'ml') &&
+      ['avail', 'av', 'spider'].includes(argv[1] ?? '')
+
+    const loginCommands = state.commands.filter(c => c.host === 'login01' && c.exitCode === 0)
+    const sawPartitions = loginCommands.some(c =>
+      parseInvokedCommands(c.command).some(isPartitionSurvey),
     )
-    const sawModules = state.commands.some(
-      c => c.exitCode === 0 && /\b(module|ml)\s+(avail|av|spider)\b/.test(c.command),
+    const sawModules = loginCommands.some(c =>
+      parseInvokedCommands(c.command).some(isModuleSurvey),
     )
     const surveyed = sawPartitions && sawModules
 
-    const hasGpuFlag = (cmd: string) =>
-      /(?:^|\s)(?:-G\s*[1-4]|--gpus(?:-per-node)?(?:=|\s+)[1-4]|--gres(?:=|\s+)gpu(?::[a-z0-9_-]+)?:[1-4])(?:\s|$)/i.test(cmd)
-    const targetsCpuPartition = (cmd: string) =>
-      /(?:^|\s)(?:-p\s*cpu|--partition(?:=|\s+)cpu)(?:\s|$)/.test(cmd)
-
-    const srunProbed =
-      state.jobs.some(
-        job =>
-          job.stdoutPath === '(interactive pty)' &&
-          job.partition === 'gpu-a30' &&
-          job.gpusPerNode >= 1,
-      ) ||
-      state.commands.some(
-        c =>
-          c.exitCode === 0 &&
-          /\bsrun\b/.test(c.command) &&
-          hasGpuFlag(c.command) &&
-          !targetsCpuPartition(c.command),
-      )
+    const srunProbed = state.jobs.some(
+      job =>
+        job.partition === 'gpu-a30' &&
+        job.gpusPerNode >= 1 &&
+        ((job.stdoutPath === '(interactive pty)' && (job.state === 'R' || job.state === 'CD')) ||
+          (job.stdoutPath === '(srun)' && job.state === 'CD' && job.exitCode === 0)),
+    )
 
     const scratchReady = await state.isDirectory('/scratch/cadet/onboarding')
 
-    const completedBatch = state.jobs.find(
-      job =>
-        job.state === 'CD' &&
-        job.exitCode === 0 &&
-        job.partition === 'gpu-a30' &&
-        job.gpusPerNode >= 1 &&
-        job.stdoutPath.startsWith('/scratch/cadet/onboarding/') &&
-        (job.loadedModulesAtFinish ?? []).includes('cuda/12.8'),
-    )
-
     const report = (await state.readFile('/scratch/cadet/onboarding/a30_report.txt')) ?? ''
-    const hasValidReport =
-      /host=gpu0[12]/.test(report) &&
+    const reportHeader = /\bjob_id=(\d+)\s+host=(gpu0[12])\b/.exec(report)
+    const reportJobId = reportHeader ? Number.parseInt(reportHeader[1]!, 10) : null
+    const reportHost = reportHeader?.[2] ?? null
+
+    const verifiedBatch =
+      reportJobId !== null &&
+      reportHost !== null &&
       report.includes('NVIDIA A30') &&
-      /4096,gpu0[12],NVIDIA_A30,cuda-12\.8,/.test(report)
+      new RegExp(`4096,${reportHost},NVIDIA_A30,cuda-12\\.8,`).test(report) &&
+      state.jobs.some(
+        job =>
+          job.id === reportJobId &&
+          job.nodelist === reportHost &&
+          job.state === 'CD' &&
+          job.exitCode === 0 &&
+          job.partition === 'gpu-a30' &&
+          job.gpusPerNode >= 1 &&
+          job.stdoutPath !== '(srun)' &&
+          job.stdoutPath !== '(interactive pty)' &&
+          job.stdoutPath.startsWith('/scratch/cadet/onboarding/') &&
+          (job.loadedModulesAtFinish ?? []).includes('cuda/12.8'),
+      )
 
     const statuses = [
       { ...this.checkpoints[0]!, passed: surveyed },
       { ...this.checkpoints[1]!, passed: srunProbed },
       { ...this.checkpoints[2]!, passed: scratchReady },
-      { ...this.checkpoints[3]!, passed: Boolean(completedBatch) && hasValidReport },
+      { ...this.checkpoints[3]!, passed: verifiedBatch },
     ]
     const passedCount = statuses.filter(s => s.passed).length
     const completed = passedCount === statuses.length
