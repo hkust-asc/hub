@@ -15,24 +15,27 @@ import {
 import { progressStore } from '../src/practice/engine/storage.ts'
 
 test('cluster sandbox routes parse, trail-snapshot, and search cleanly', () => {
-  const playground = parseRoute('#practice/sandbox')
-  assert.deepEqual(playground, { view: 'practice', sandbox: 'sandbox' })
-  assert.equal(trailSnapshotForCurrent(playground)?.route, '#practice/sandbox')
-  assert.equal(fallbackBackTarget(playground, {} as never)?.route, '#practice')
+  const sandbox = parseRoute('#practice/sandbox')
+  assert.deepEqual(sandbox, { view: 'practice', sandbox: 'sandbox' })
+  assert.deepEqual(parseRoute('#sandbox'), { view: 'practice', sandbox: 'sandbox' })
+  assert.equal(trailSnapshotForCurrent(sandbox, '#practice/sandbox', {} as never)?.route, '#practice/sandbox')
+  assert.equal(trailSnapshotForCurrent(sandbox, '#practice/sandbox', {} as never)?.label, 'Cluster Sandbox')
+  assert.equal(fallbackBackTarget(sandbox, {} as never)?.route, '#practice')
 
   const onboarding = parseRoute('#practice/cluster-onboarding')
   assert.deepEqual(onboarding, { view: 'practice', sandbox: 'cluster-onboarding' })
-  assert.equal(trailSnapshotForCurrent(onboarding)?.route, '#practice/cluster-onboarding')
+  assert.equal(trailSnapshotForCurrent(onboarding, '#practice/cluster-onboarding', {} as never)?.route, '#practice/cluster-onboarding')
   assert.equal(fallbackBackTarget(onboarding, {} as never)?.route, '#practice')
 
   const hits = searchDestinations('sbatch gpu-a30')
   assert.ok(hits.some(item => item.route === '#practice/cluster-onboarding'))
-  assert.ok(hits.some(item => item.route === '#practice/sandbox'))
+  assert.ok(hits.some(item => item.route === '#practice/sandbox' && item.title.includes('Cluster Sandbox')))
 
   const contBefore = lessonContinuation('first-job', { completedMissions: new Set() })
   assert.equal(contBefore.primary.route, '#practice/cluster-onboarding')
   const contAfter = lessonContinuation('first-job', { completedMissions: new Set([CLUSTER_ONBOARDING_ID]) })
   assert.equal(contAfter.primary.route, '#practice/sandbox')
+  assert.equal(contAfter.primary.label, 'Open Cluster Sandbox')
 })
 
 test('cluster onboarding mission evaluates end-to-end against real @malsuryc/sandbox session', async () => {
@@ -63,7 +66,11 @@ test('cluster onboarding mission evaluates end-to-end against real @malsuryc/san
   assert.equal(evalState.checkpoints[0]?.passed, true)
   assert.equal(evalState.checkpoints[1]?.passed, false)
 
-  // Checkpoint 2: one-shot srun probe on gpu-a30
+  // Checkpoint 2: failing one-shot srun must not satisfy GPU probe; valid srun on gpu-a30 does
+  const badSrun = await session.run('srun -p gpu-a30 -G 1 nonexistent_probe_binary')
+  assert.notEqual(badSrun.exitCode, 0)
+  assert.equal((await session.evaluateMission())!.checkpoints[1]?.passed, false)
+
   const srunProbe = await session.run('srun -p gpu-a30 -G 1 nvidia-smi')
   assert.equal(srunProbe.exitCode, 0)
   assert.match(srunProbe.stdout, /NVIDIA A30/i)

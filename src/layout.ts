@@ -142,16 +142,16 @@ export function createLayout(): string {
   const systemCats = categories.filter(cat => cat.track === 'system')
   const workflowCats = categories.filter(cat => cat.track === 'workflow')
   const destinations = [
-    { name: 'Learn', tone: 'blue' },
-    { name: 'Practice', tone: 'green' },
-    { name: 'Weeks', tone: 'amber' },
-    { name: 'Atlas', tone: 'slate' },
-    { name: 'Resources', tone: 'slate' },
+    { name: 'Learn', mode: 'learn', route: '#learn', tone: 'blue' },
+    { name: 'Practice', mode: 'practice', route: '#practice', tone: 'green' },
+    { name: 'Weeks', mode: 'weeks', route: '#weeks', tone: 'amber' },
+    { name: 'Atlas', mode: 'atlas', route: '#atlas', tone: 'slate' },
+    { name: 'Resources', mode: 'resources', route: '#resources', tone: 'slate', iconName: 'book-open' },
+    { name: 'Sandbox', mode: 'sandbox', route: '#practice/sandbox', tone: 'blue', iconName: 'terminal' },
   ] as const
-  const destinationLinks = (className: string) => destinations.map(({ name, tone }) => {
-    const view = name.toLowerCase()
-    const marker = view === 'resources' ? icon('book-open') : '<span class="mode-dot" aria-hidden="true"></span>'
-    return `<a class="${className}" data-mode="${view}" data-tone="${tone}" data-route="#${view}" href="#${view}">${marker}<span>${name}</span></a>`
+  const destinationLinks = (className: string) => destinations.map(dest => {
+    const marker = 'iconName' in dest ? icon(dest.iconName) : '<span class="mode-dot" aria-hidden="true"></span>'
+    return `<a class="${className}" data-mode="${dest.mode}" data-tone="${dest.tone}" data-route="${dest.route}" href="${dest.route}">${marker}<span>${dest.name}</span></a>`
   }).join('')
   const renderSidebarCat = (cat: CategoryDef) =>
     `<a class="nav-item domain-nav-item" href="#atlas/${cat.id}" data-route="#atlas/${cat.id}" data-domain-nav="${cat.id}" data-tone="${cat.tone}">

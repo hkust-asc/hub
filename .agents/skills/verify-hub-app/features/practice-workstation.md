@@ -12,9 +12,9 @@ Practice workstation provides six browser-simulated Linux and benchmark safety m
 
 ## How to get to it (user POV)
 
-- Choose `Practice` in the top bar (`#practice`), then select an unlocked mission card (`#practice/1`–`#practice/6`).
+- Choose `Practice` in the top bar (`#practice`) to open the Practice index (with the `Simulated HPC4 Cluster` section at the top before Week 01), or choose `Sandbox` in the top bar (`#practice/sandbox`) to jump straight into the Cluster Sandbox.
 - Follow a `Practice · Mission N` link under a scenario in `Learn`, on `#weeks/asc01`, or inside a `#atlas/concept/<id>` sheet.
-- Jump directly to a mission via Quick Switcher (`Ctrl+K`).
+- Jump directly to a mission or Cluster Sandbox via Quick Switcher (`Ctrl+K`).
 
 ## Driving it with control-hub
 

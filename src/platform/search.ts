@@ -23,8 +23,8 @@ const destinations: Destination[] = [
   },
   {
     route: '#practice/sandbox',
-    title: 'Cluster Playground (login01 + gpu-a30)',
-    kind: 'Practice · Cluster Sandbox',
+    title: 'Cluster Sandbox (login01 + gpu-a30)',
+    kind: 'Sandbox',
     words: 'free play sandbox login01 gpu01 gpu-a30 slurm sinfo sbatch srun pty lmod module vim nano scratch',
   },
   ...weeks.map(w => ({ route: `#weeks/${w.id}`, title: w.title, kind: 'Weeks', words: `${w.id} ${w.quests.map(q => q.title).join(' ')}` })),
@@ -52,7 +52,7 @@ export function bindSwitcher(dialog: HTMLDialogElement, navigate: (route: string
     } else input.removeAttribute('aria-activedescendant')
   }
   function toneFor(kind: string) {
-    if (kind === 'Learn') return 'blue'
+    if (kind === 'Learn' || kind === 'Sandbox') return 'blue'
     if (kind.startsWith('Practice')) return 'green'
     if (kind === 'Weeks') return 'amber'
     return 'slate'

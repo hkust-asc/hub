@@ -15,7 +15,7 @@ export const CLUSTER_ONBOARDING_CARDS = [
 
 export const SANDBOX_STORAGE_PREFIX = 'hpc4-hub:sandbox'
 
-export const CLUSTER_PLAYGROUND_STARTERS: readonly string[] = [
+export const CLUSTER_SANDBOX_STARTERS: readonly string[] = [
   'sinfo',
   'module avail',
   'srun -p gpu-a30 -G 1 --pty /bin/bash',
@@ -113,8 +113,12 @@ export const clusterOnboardingMission: MissionSpec = {
     },
   ],
   async evaluate(state) {
-    const sawPartitions = state.commandHistory.some(cmd => /\b(sinfo|scontrol)\b/.test(cmd))
-    const sawModules = state.commandHistory.some(cmd => /\b(module|ml)\s+(avail|av|spider)\b/.test(cmd))
+    const sawPartitions = state.commands.some(
+      c => c.exitCode === 0 && /\b(sinfo|scontrol)\b/.test(c.command),
+    )
+    const sawModules = state.commands.some(
+      c => c.exitCode === 0 && /\b(module|ml)\s+(avail|av|spider)\b/.test(c.command),
+    )
     const surveyed = sawPartitions && sawModules
 
     const hasGpuFlag = (cmd: string) =>
@@ -129,8 +133,12 @@ export const clusterOnboardingMission: MissionSpec = {
           job.partition === 'gpu-a30' &&
           job.gpusPerNode >= 1,
       ) ||
-      state.commandHistory.some(
-        cmd => /\bsrun\b/.test(cmd) && hasGpuFlag(cmd) && !targetsCpuPartition(cmd),
+      state.commands.some(
+        c =>
+          c.exitCode === 0 &&
+          /\bsrun\b/.test(c.command) &&
+          hasGpuFlag(c.command) &&
+          !targetsCpuPartition(c.command),
       )
 
     const scratchReady = await state.isDirectory('/scratch/cadet/onboarding')

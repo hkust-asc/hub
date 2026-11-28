@@ -368,6 +368,9 @@ function isStrictValidHash(rawHash: string): { valid: boolean; reason?: string; 
   if (head === 'learn' && segments.length === 1) {
     return { valid: true, canonical: '#learn' }
   }
+  if (head === 'sandbox' && segments.length === 1) {
+    return { valid: true, canonical: '#practice/sandbox' }
+  }
   if (head === 'resources') {
     if (segments.length === 1) return { valid: true, canonical: resourcesRoute() }
     const page = segments.length === 2 && tail ? getResourcePage(tail) : undefined
@@ -471,7 +474,7 @@ export function buildLinkGraph(): LinkGraph {
     addNode(`#practice/${level.id}`, 'mission', `Mission ${level.id}: ${level.title}`)
   }
   addNode('#practice/cluster-onboarding', 'mission', clusterOnboardingMission.title)
-  addNode('#practice/sandbox', 'mission', 'Cluster Playground')
+  addNode('#practice/sandbox', 'mission', 'Cluster Sandbox')
 
   // 4. Workshop weeks
   for (const week of weeks) {
@@ -516,9 +519,10 @@ export function buildLinkGraph(): LinkGraph {
     edges.push({ from, to, source, kind })
   }
 
-  // Mode-level navigation shell from top-level roots
-  for (const root of TOP_LEVEL_ROOTS) {
-    for (const targetRoot of TOP_LEVEL_ROOTS) {
+  // Mode-level navigation shell from top-level roots + Sandbox topbar button
+  const topbarDestinations = [...TOP_LEVEL_ROOTS, '#practice/sandbox'] as const
+  for (const root of topbarDestinations) {
+    for (const targetRoot of topbarDestinations) {
       if (root !== targetRoot) addEdge(root, targetRoot, 'src/layout.ts:top-modes', 'navigation')
     }
   }
@@ -585,7 +589,7 @@ export function buildLinkGraph(): LinkGraph {
     addEdge(missionRoute, nextRoute, `src/practice/workstation.ts:next(${level.id})`, 'content')
   }
   addEdge('#practice', '#practice/cluster-onboarding', 'src/practice/workstation.ts:sandbox-onboarding', 'content')
-  addEdge('#practice', '#practice/sandbox', 'src/practice/workstation.ts:sandbox-playground', 'content')
+  addEdge('#practice', '#practice/sandbox', 'src/practice/workstation.ts:cluster-sandbox', 'content')
   addEdge('#practice', '#lesson/first-job', 'src/practice/workstation.ts:sandbox-group-lesson', 'content')
   addEdge('#practice/cluster-onboarding', '#practice/sandbox', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
   addEdge('#practice/cluster-onboarding', '#lesson/first-job', 'src/practice/cluster-sandbox.ts:lesson(first-job)', 'content')
@@ -658,7 +662,7 @@ export function buildLinkGraph(): LinkGraph {
     }
     if (CLUSTER_ONBOARDING_CARDS.some(key => conceptForAward(key) === entry.id)) {
       addEdge(conceptRoute, '#practice/cluster-onboarding', `src/platform/views.ts:concept-sandbox(${entry.id})`, 'content')
-      addEdge(conceptRoute, '#practice/sandbox', `src/platform/views.ts:concept-playground(${entry.id})`, 'content')
+      addEdge(conceptRoute, '#practice/sandbox', `src/platform/views.ts:concept-cluster-sandbox(${entry.id})`, 'content')
     }
     for (const week of weeks) {
       if (week.concepts.includes(entry.id)) {

@@ -37,11 +37,11 @@ export function conceptsForLesson(id: LessonId) {
 const sandboxLessonLinks: Partial<Record<LessonId, readonly { route: string; label: string }[]>> = {
   'first-job': [
     { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
-    { route: '#practice/sandbox', label: 'Cluster Playground' },
+    { route: '#practice/sandbox', label: 'Cluster Sandbox' },
   ],
   'module-load': [
     { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
-    { route: '#practice/sandbox', label: 'Cluster Playground' },
+    { route: '#practice/sandbox', label: 'Cluster Sandbox' },
   ],
 }
 
@@ -109,7 +109,7 @@ export function lessonContinuation(
     primary = onboardingDone
       ? {
           route: '#practice/sandbox',
-          label: 'Open Cluster Playground',
+          label: 'Open Cluster Sandbox',
           kind: 'practice',
         }
       : {
@@ -126,7 +126,7 @@ export function lessonContinuation(
           }
         : {
             route: '#practice/sandbox',
-            label: 'Cluster Playground',
+            label: 'Cluster Sandbox',
             kind: 'practice',
           },
     )

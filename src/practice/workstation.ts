@@ -158,7 +158,7 @@ export class PracticeDesk {
               <span class="mode-meta">Free Play · login01 + gpu-a30</span>
               <span class="status-pill">Open lab</span>
             </div>
-            <h3>${link('#practice/sandbox', 'Cluster Playground')}</h3>
+            <h3>${link('#practice/sandbox', 'Cluster Sandbox')}</h3>
             <p>Unscripted access to <code>login01</code>, <code>gpu01</code> (4× NVIDIA A30), <code>cpu01</code>, Slurm queues, Lmod modules, <code>srun --pty /bin/bash</code>, and shared <code>/home</code> + <code>/scratch</code> mounts.</p>
           </article>
         </div>
@@ -175,8 +175,8 @@ export class PracticeDesk {
             <button class="mode-action" type="button" data-reset>Reset practice progress</button>
           </div>
         </div>
-        ${sections}
-        ${sandboxSection}`)
+        ${sandboxSection}
+        ${sections}`)
       index.querySelector<HTMLInputElement>('[data-unlock-all]')!.onchange = event => {
         const enabled = (event.target as HTMLInputElement).checked
         game.setUnlockAll(enabled)

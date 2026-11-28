@@ -784,6 +784,7 @@ export function parseRoute(hash: string): ParsedRoute {
   if (!cleaned || cleaned === 'atlas') return { view: 'atlas', mode: 'all' }
   const [head, tail, id] = cleaned.split('/')
   if (head === 'learn') return { view: 'learn' }
+  if (head === 'sandbox') return { view: 'practice', sandbox: 'sandbox' }
   if (head === 'practice') {
     if (tail === 'sandbox' || tail === 'cluster-onboarding') return { view: 'practice', sandbox: tail }
     return Object.hasOwn(missionLessons, tail)
@@ -861,7 +862,7 @@ export function trailSnapshotForCurrent(
   if (route.view === 'learn') return { route: '#learn', label: 'Learn', glyph: 'host-to-gpu', tone: 'blue' }
   if (route.view === 'practice') {
     if (route.sandbox === 'sandbox') {
-      return { route: '#practice/sandbox', label: 'Cluster Playground', glyph: 'first-job', tone: 'blue' }
+      return { route: '#practice/sandbox', label: 'Cluster Sandbox', glyph: 'first-job', tone: 'blue' }
     }
     if (route.sandbox === 'cluster-onboarding') {
       return { route: '#practice/cluster-onboarding', label: 'Cluster Onboarding', glyph: 'first-job', tone: 'green' }

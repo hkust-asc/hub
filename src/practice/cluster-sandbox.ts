@@ -3,7 +3,7 @@ import type { Game } from './engine/game.ts'
 import {
   CLUSTER_ONBOARDING_CARDS,
   CLUSTER_ONBOARDING_ID,
-  CLUSTER_PLAYGROUND_STARTERS,
+  CLUSTER_SANDBOX_STARTERS,
   SANDBOX_STORAGE_PREFIX,
   clusterOnboardingMission,
 } from './cluster-onboarding-mission.ts'
@@ -29,7 +29,7 @@ export function mountClusterSandboxPage(
   wrapper.dataset.sandboxMode = mode
 
   const peerLink = isOnboarding
-    ? `<a class="mode-link" data-route="#practice/sandbox" href="#practice/sandbox">Open Cluster Playground →</a>`
+    ? `<a class="mode-link" data-route="#practice/sandbox" href="#practice/sandbox">Open Cluster Sandbox →</a>`
     : `<a class="mode-link is-next-mission" data-route="#practice/cluster-onboarding" href="#practice/cluster-onboarding">Guided Onboarding Practice →</a>`
 
   const contextStripHtml = isOnboarding
@@ -49,7 +49,7 @@ export function mountClusterSandboxPage(
       <div class="mission-complete-banner" data-tone="green" data-sandbox-complete hidden>
         <p data-sandbox-outcome role="status"></p>
         <div class="mission-complete-actions">
-          <a class="mode-link is-complete-cta" data-route="#practice/sandbox" href="#practice/sandbox">Explore Cluster Playground →</a>
+          <a class="mode-link is-complete-cta" data-route="#practice/sandbox" href="#practice/sandbox">Open Cluster Sandbox →</a>
           <a class="mode-link" data-route="#practice" href="#practice">All missions</a>
         </div>
       </div>`
@@ -116,7 +116,7 @@ export function mountClusterSandboxPage(
             }
           : {
               chrome: 'embedded',
-              playgroundStarters: CLUSTER_PLAYGROUND_STARTERS,
+              playgroundStarters: CLUSTER_SANDBOX_STARTERS,
               storageKeyPrefix: SANDBOX_STORAGE_PREFIX,
             },
       )

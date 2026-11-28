@@ -90,7 +90,7 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
     ...(CLUSTER_ONBOARDING_CARDS.some(key => conceptForAward(key) === e.id)
       ? [
           link('#practice/cluster-onboarding', `Practice · ${clusterOnboardingMission.title}`),
-          link('#practice/sandbox', 'Cluster Playground'),
+          link('#practice/sandbox', 'Cluster Sandbox'),
         ]
       : []),
     ...weeks.filter(w => w.concepts.includes(e.id)).map(w => link(`#weeks/${w.id}`, w.title)),

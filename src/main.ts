@@ -421,6 +421,7 @@ function render(): void {
     platform.replaceChildren()
   }
   const mode = page.view === 'lesson' || page.view === 'learn' ? 'learn'
+    : page.view === 'practice' && page.sandbox === 'sandbox' ? 'sandbox'
     : page.view === 'practice' || page.view === 'weeks' || page.view === 'resources' ? page.view : 'atlas'
   document.querySelectorAll<HTMLElement>('[data-mode]').forEach(a => {
     if (a.dataset.mode === mode) a.setAttribute('aria-current', 'location')
@@ -440,7 +441,7 @@ function render(): void {
     title = page.view === 'learn' ? 'Guided walkthroughs'
       : page.view === 'practice'
         ? page.sandbox === 'sandbox'
-          ? 'Practice · Cluster Playground'
+          ? 'Cluster Sandbox'
           : page.sandbox === 'cluster-onboarding'
             ? 'Practice · Cluster Onboarding'
             : page.mission

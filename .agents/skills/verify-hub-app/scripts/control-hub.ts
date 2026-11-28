@@ -657,9 +657,16 @@ async function cmdDrive(
 
     if (journey === 'all' || journey === 'modes') {
       const modeLog: Array<{ mode: string; hash: string; heading: string; ariaCurrent: boolean }> = []
-      for (const mode of ['learn', 'practice', 'weeks', 'resources', 'atlas'] as const) {
+      for (const { mode, expectedHash } of [
+        { mode: 'learn', expectedHash: '#learn' },
+        { mode: 'practice', expectedHash: '#practice' },
+        { mode: 'weeks', expectedHash: '#weeks' },
+        { mode: 'resources', expectedHash: '#resources' },
+        { mode: 'sandbox', expectedHash: '#practice/sandbox' },
+        { mode: 'atlas', expectedHash: '#atlas' },
+      ] as const) {
         await cdp.evalJson(`document.querySelector('.top-modes [data-mode="${mode}"]').click()`)
-        await cdp.waitFor(`location.hash === '#${mode}' && document.querySelector('.top-modes [data-mode="${mode}"]')?.getAttribute('aria-current') === 'location'`)
+        await cdp.waitFor(`location.hash === '${expectedHash}' && document.querySelector('.top-modes [data-mode="${mode}"]')?.getAttribute('aria-current') === 'location'`)
         if (mode !== 'atlas') {
           await cdp.waitFor(`!document.getElementById('platform-view').hidden && document.getElementById('platform-view').textContent !== 'Loading…'`)
         }
