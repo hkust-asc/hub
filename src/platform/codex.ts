@@ -96,6 +96,20 @@ export const codex: Readonly<Record<string, CodexCard>> = {
     takeaway: 'It schedules a process; it does not carry the application’s data.',
     lookup: 'On a Slurm system consult sbatch --help and man sbatch.', review: 'Explain the resource request, then review the job script.',
   },
+  lmod: {
+    title: 'Lmod environment modules',
+    definition: 'module load mutates shell variables such as PATH, LD_LIBRARY_PATH, and CUDA_HOME to expose a Spack-built toolchain.',
+    takeaway: 'Loading a module changes your current shell’s search paths—batch scripts should load their required modules explicitly.',
+    lookup: 'Compare module avail, module list, and which nvcc before and after module load cuda/12.8.',
+    review: 'Name the exact module versions a job script depends on rather than assuming interactive defaults.',
+  },
+  'shared-storage': {
+    title: 'Shared storage policies',
+    definition: '/home is backed up for source and configs; /scratch is high-throughput parallel storage subject to purge policies.',
+    takeaway: 'Write large job outputs and temporary sweeps to /scratch, while keeping small scripts and configs in /home.',
+    lookup: 'Compare df -h /home/cadet /scratch/cadet and check site retention rules.',
+    review: 'Verify where large checkpoints and benchmark logs land before submitting an array or sweep.',
+  },
   'cache-locality': {
     title: 'Cache lines & spatial locality',
     definition: 'CPUs transfer memory between DDR5 and cache in fixed 64-byte cache lines (8 contiguous FP64 values), not individual scalars.',

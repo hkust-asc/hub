@@ -13,8 +13,8 @@ const missionStarters: Readonly<Record<number, readonly string[]>> = {
   2: ['ls -l ~/downloads', 'tldr chmod'],
   3: ['./sensor_dump', 'tldr grep'],
   4: ['echo "$PATH"', 'tldr which'],
-  5: ['lscpu', 'ps aux'],
-  6: ['pwd', 'ls'],
+  5: ['lscpu', 'ls ~/bench', 'cat ~/bench/fast_unverified.log'],
+  6: ['lscpu | grep -i cache', 'pwd'],
 }
 
 export function starterCommandsForMission(id: number): readonly string[] {

@@ -140,10 +140,25 @@ export const commands: Record<string, Command> = {
     event.killed = pid;
     return line(`Sent ${flags.has("9") ? "SIGKILL" : "SIGTERM"} to ${pid} (${proc.name}).`);
   },
-  lscpu: () => "Architecture: x86_64\nCPU(s): 4\nModel name: Simulated Virtual CPU\n",
+  lscpu: () => [
+    "Architecture:             x86_64",
+    "CPU(s):                   64",
+    "Thread(s) per core:       1",
+    "Core(s) per socket:       32",
+    "Socket(s):                2",
+    "Model name:               Intel(R) Xeon(R) Gold 6448Y (Simulated)",
+    "L1d cache:                3 MiB (64 instances, 48 KiB per core)",
+    "L1i cache:                2 MiB (64 instances, 32 KiB per core)",
+    "L2 cache:                 128 MiB (64 instances, 2 MiB per core)",
+    "L3 cache:                 120 MiB (2 instances, 60 MiB per socket)",
+    "NUMA node(s):             2",
+    "NUMA node0 CPU(s):        0-31",
+    "NUMA node1 CPU(s):        32-63",
+    "",
+  ].join("\n"),
   free: (_shell, args) => parseFlags(args).flags.has("h")
-    ? "           total    used    free\nMem:      8.0Gi   2.0Gi   6.0Gi\nSwap:     1.0Gi      0B   1.0Gi\n"
-    : "           total      used      free\nMem:     8388608   2097152   6291456\nSwap:    1048576         0   1048576\n",
+    ? "               total        used        free\nMem:           512Gi        14Gi       498Gi\nSwap:          8.0Gi          0B       8.0Gi\n"
+    : "               total        used        free\nMem:       536870912    14680064   522190848\nSwap:        8388608           0     8388608\n",
   chmod(shell, args) {
     requireArgs(args, 2, "chmod mode file");
     const [mode, ...files] = args;

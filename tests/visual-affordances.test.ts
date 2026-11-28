@@ -255,9 +255,10 @@ test('concept sheets expose domain-scoped Prev/Next strips and Week views advanc
   const doneTrack = renderWeekView('asc27-first-principles', progress, {
     isComplete: (mid: number) => mid === 5 || mid === 6,
     isUnlocked: () => true,
-    store: { state: { completed: [5, 6], cards: ['signals', 'login-node', 'hardware', 'audit'], history: [] } } as never,
+    store: { state: { completed: [5, 6], cards: ['cache-locality', 'hardware', 'audit'], history: [] } } as never,
   })
-  assert.match(doneTrack, /week-step-pill is-done is-current" data-week-stage="04"[\s\S]*data-stage-count="04">2\/2 ✓/)
-  assert.match(doneTrack, /data-week-concept="cache-locality"[\s\S]*Reference/)
+  assert.match(doneTrack, /week-step-pill is-done is-current" data-week-stage="04"[\s\S]*data-stage-count="04">3\/3 ✓/)
+  assert.match(doneTrack, /data-week-concept="cpu-sockets"[\s\S]*Reference/)
+  assert.match(doneTrack, /data-week-concept="cache-locality"[\s\S]*Practiced ✓/)
   assert.match(doneTrack, /data-week-concept="hardware"[\s\S]*Practiced ✓/)
 })

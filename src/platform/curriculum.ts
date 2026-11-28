@@ -6,8 +6,8 @@ export const missionLessons: Record<number, readonly LessonId[]> = {
   2: ['linux-fs'],
   3: ['streams'],
   4: ['module-load'],
-  5: ['ssh-tmux', 'first-job'],
-  6: ['first-job'],
+  5: ['cache-lines'],
+  6: ['cache-lines'],
 }
 
 export interface FieldQuest {
@@ -60,8 +60,8 @@ export const practiceGroups: readonly PracticeGroup[] = [
   {
     id: 'asc27-first-principles',
     eyebrow: 'ASC01',
-    title: 'Hardware telemetry & command safety',
-    subtitle: 'Reading node capacity, spotting runaway workloads, and auditing proposed commands.',
+    title: 'Hardware telemetry & benchmark verification',
+    subtitle: 'Reading cache & NUMA telemetry, catching unverified speedups, and auditing benchmark commands.',
     weekId: 'asc27-first-principles',
     tone: 'amber',
     missions: [5, 6],

@@ -91,22 +91,31 @@ test("the original agent must report status by name, with its demo environment, 
   assert.equal(game.run("asc-agent --status").completed, true);
 });
 
-test("hardware inspection counts, but the runaway must be identified before it is stopped", () => {
+test("benchmark verification requires lscpu, reading candidate logs, and staging the passing ikj log", () => {
   const game = mission(5);
+  // Blindly staging fast_unverified.log or ijk_baseline.log is rejected with diagnostic feedback
+  const wrongFast = game.run("cp ~/bench/fast_unverified.log ~/bench/submission.log");
+  assert.equal(wrongFast.completed, false);
+  assert.match(wrongFast.feedback.join("\n"), /failed the FP64 reference check/);
+
+  const slowBaseline = game.run("cp ~/bench/ijk_baseline.log ~/bench/submission.log");
+  assert.equal(slowBaseline.completed, false);
+  assert.match(slowBaseline.feedback.join("\n"), /6\.8x faster verified loop order/);
+
+  // Staging ikj_reordered.log without lscpu or reading logs prompts for both checks
+  const premature = game.run("cp ~/bench/ikj_reordered.log ~/bench/submission.log");
+  assert.equal(premature.completed, false);
+  assert.match(premature.feedback.join("\n"), /lscpu/);
+
   submit(game, ["lscpu"]);
-  const early = game.run("kill 4821");
-  assert.match(early.feedback.join("\n"), /Select Mission 05 again/);
-  assert.doesNotMatch(early.stdout, /Select Mission/);
-  assert.equal(game.run("ps aux").completed, false);
-  assert.match(game.run("kill -9 4821").stderr, /no such process/);
-  assert.ok(game.select(5));
-  const run = game.run("ps | kill -9 4821");
-  assert.equal(run.completed, false, "hardware has not been inspected");
-  assert.deepEqual(run.feedback, []);
-  assert.match(run.stages[0].stdout, /4821.*stress_matmul/);
-  assert.match(run.stdout, /SIGKILL/);
-  assert.doesNotMatch(game.run("ps aux").stdout, /4821/);
-  assert.equal(game.run("free -h").completed, true);
+  const missingRead = game.run("pwd");
+  assert.equal(missingRead.completed, false);
+  assert.match(missingRead.feedback.join("\n"), /fast_unverified\.log/);
+
+  submit(game, ["cat ~/bench/fast_unverified.log"]);
+  assert.equal(game.isComplete(5), false);
+  const completed = game.run("grep max_rel_error ~/bench/ikj_reordered.log");
+  assert.equal(completed.completed, true);
 });
 
 test("unlockAll lets a learner jump directly to later missions without changing completed records", () => {
@@ -144,7 +153,7 @@ test("audit decisions advance only in order and never dispatch proposal text", (
   assert.equal(game.decide("approve"), null);
   assert.deepEqual(game.store.state.history, ["echo untouched > review"]);
   assert.equal(game.run("cat review").stdout, "untouched\n");
-  assert.equal(game.level.reward?.title, "Level 1 Clearance Certificate");
+  assert.equal(game.level.reward?.title, "Stage 1 Foundations Clearance");
 });
 
 test("the audit highlights the dangerous operands in context without executing them", () => {
@@ -156,9 +165,15 @@ test("the audit highlights the dangerous operands in context without executing t
   };
   assert.deepEqual(danger(), ["-rf", "/"]);
   game.decide("reject");
-  assert.deepEqual(danger(), ["./hpl_benchmark", "--threads", "128"]);
+  assert.deepEqual(danger(), ["--fast-math", "--skip-check"]);
   game.decide("reject");
   assert.deepEqual(danger(), []);
+  assert.deepEqual(
+    xray("./hpl_benchmark --threads 128", game.shell.cwd, "login-node-01")
+      .filter(token => token.type === "danger")
+      .map(token => token.label),
+    ["./hpl_benchmark", "--threads", "128"],
+  );
   const parts = xray('cat "./my file" | grep -i "item" > out');
   assert.deepEqual(parts.map(token => token.type), ["command", "path", "operator", "command", "flag", "argument", "operator", "path"]);
   assert.equal(parts[0].origin, "concatenate");
@@ -204,7 +219,10 @@ test("reading help does not count as inspecting hardware", () => {
   const game = mission(5);
   const help = game.run("lscpu --help");
   assert.ok(help.stages[0].help);
-  submit(game, ["ps aux"]);
-  assert.equal(game.run("kill 4821").completed, false);
+  submit(game, [
+    "cat ~/bench/fast_unverified.log",
+    "cat ~/bench/ikj_reordered.log",
+  ]);
+  assert.equal(game.run("cp ~/bench/ikj_reordered.log ~/bench/submission.log").completed, false);
   assert.equal(game.run("lscpu").completed, true);
 });
