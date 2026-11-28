@@ -7,6 +7,8 @@ import {
   CLUSTER_ONBOARDING_CARDS,
   clusterOnboardingMission,
 } from '../practice/cluster-onboarding-mission.ts'
+import { STAGE1_BENCH_MISSION_ID } from '../practice/stage1-bench-mission.ts'
+import type { MountedStage1BenchPage } from '../practice/stage1-bench-workbench.ts'
 import { Game } from '../practice/engine/game.ts'
 import { levels } from '../practice/engine/levels/index.ts'
 import { progressStore } from '../practice/engine/storage.ts'
@@ -22,7 +24,7 @@ import { renderWorkshopMaterialsLink, showResources } from './resources.ts'
 
 type Page = Extract<ParsedRoute, { view: 'learn' | 'practice' | 'weeks' | 'concept' | 'resources' }>
 let practice: PracticeDesk | undefined
-let activeSandbox: MountedClusterSandbox | null = null
+let activeSandbox: MountedClusterSandbox | MountedStage1BenchPage | null = null
 let sandboxLoadToken = 0
 
 function desk() { return practice ??= new PracticeDesk(new Game(browserStorage())) }
@@ -357,7 +359,32 @@ export function showPage(host: HTMLElement, route: Page, progress: LearningProgr
         })
       return
     }
-    host.replaceChildren(d.view(route.mission, enabled => progress.setUnlockAllMissions(enabled)))
+    if (route.mission === STAGE1_BENCH_MISSION_ID && d.game.isUnlocked(STAGE1_BENCH_MISSION_ID)) {
+      const token = ++sandboxLoadToken
+      host.innerHTML = '<div class="lesson-loading">Loading Stage 1 benchmark workstation…</div>'
+      void import('../practice/stage1-bench-workbench.ts')
+        .then(({ mountStage1BenchPage }) => {
+          if (token !== sandboxLoadToken) return
+          activeSandbox = mountStage1BenchPage(host, d.game)
+        })
+        .catch(error => {
+          console.error('Could not open Stage 1 Benchmark Lab', error)
+          if (token === sandboxLoadToken) {
+            host.textContent = 'This practice workstation could not be loaded. Reload to try again.'
+          }
+        })
+      return
+    }
+    host.replaceChildren(
+      d.view(route.mission, enabled => {
+        progress.setUnlockAllMissions(enabled)
+        if (enabled && route.mission === STAGE1_BENCH_MISSION_ID) {
+          showPage(host, route, progress)
+          return true
+        }
+        return false
+      }),
+    )
     return
   }
   host.innerHTML = route.view === 'learn'

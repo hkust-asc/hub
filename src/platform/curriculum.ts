@@ -61,7 +61,7 @@ export const practiceGroups: readonly PracticeGroup[] = [
     id: 'asc27-first-principles',
     eyebrow: 'ASC01',
     title: 'Hardware telemetry & benchmark verification',
-    subtitle: 'Reading cache & NUMA telemetry, catching unverified speedups, and auditing benchmark commands.',
+    subtitle: 'Triage node contention, inspect CPU & cache bounds in Bash, verify unit-stride ikj speedups, and audit AI benchmark commands.',
     weekId: 'asc27-first-principles',
     tone: 'amber',
     missions: [5, 6],

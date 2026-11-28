@@ -35,9 +35,9 @@ const FAST_LOG = [
 
 export default {
   id: 5,
-  title: "Verify the Speedup Claim",
+  title: "Triage & Verify the Speedup Claim",
   visualizer: "tree",
-  objective: "Inspect the node's CPU and cache hierarchy with lscpu, compare the three GEMM benchmark logs in ~/bench, and stage the fastest run that passes FP64 verification at ~/bench/submission.log.",
+  objective: "Inspect stage1-lab's CPU/cache and memory envelope, stop a runaway 256-thread job that is polluting timings, expose why the 0.004 s candidate fails accuracy, and produce an FP64-verified ikj benchmark report.",
   hints: [
     "Start with lscpu to see socket, core, and L1d–L3 cache sizes, then list ~/bench with ls ~/bench.",
     "Read ~/bench/fast_unverified.log and ~/bench/ikj_reordered.log with cat or grep. A fast wall-time does not count if max_rel_error fails.",

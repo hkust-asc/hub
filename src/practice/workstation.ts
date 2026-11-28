@@ -6,6 +6,7 @@ import {
   clearClusterSandboxStorage,
   clusterOnboardingMission,
 } from './cluster-onboarding-mission.ts'
+import { clearStage1BenchStorage } from './stage1-bench-mission.ts'
 import { tokenize, xray } from './engine/shell.ts'
 import { conceptForAward } from '../platform/codex.ts'
 import { missionLessons, practiceGroups, weeks } from '../platform/curriculum.ts'
@@ -20,7 +21,7 @@ const missionStarters: Readonly<Record<number, readonly string[]>> = {
   3: ['./sensor_dump', 'tldr grep'],
   4: ['echo "$PATH"', 'tldr which'],
   5: ['lscpu', 'ls ~/bench', 'cat ~/bench/fast_unverified.log'],
-  6: ['lscpu | grep -i cache', 'pwd'],
+  6: ['lscpu', 'ls ~/bench', 'cat ~/bench/verified_report.txt'],
 }
 
 export function starterCommandsForMission(id: number): readonly string[] {
@@ -90,12 +91,12 @@ function retentionNote(game: Game): string {
 export class PracticeDesk {
   readonly game: Game
   private session?: { mission: number; node: HTMLElement; refresh: () => void }
-  private onToggleUnlockAll?: (enabled: boolean) => void
+  private onToggleUnlockAll?: (enabled: boolean) => boolean | void
   constructor(game: Game) { this.game = game }
 
-  view(id?: number, onToggleUnlockAll?: (enabled: boolean) => void): HTMLElement {
+  view(id?: number, onToggleUnlockAll?: (enabled: boolean) => boolean | void): HTMLElement {
     if (onToggleUnlockAll) this.onToggleUnlockAll = onToggleUnlockAll
-    const notifyUnlock = (enabled: boolean) => this.onToggleUnlockAll?.(enabled)
+    const notifyUnlock = (enabled: boolean) => Boolean(this.onToggleUnlockAll?.(enabled))
     const game = this.game
     if (!id) {
       const sections = practiceGroups.map(group => {
@@ -186,7 +187,9 @@ export class PracticeDesk {
       index.querySelector<HTMLButtonElement>('[data-reset]')!.onclick = () => {
         if (!window.confirm('Clear all practice completions, simulator history and the current virtual filesystem? Learn and Weeks progress will be kept.')) return
         game.reset()
-        clearClusterSandboxStorage(browserStorage())
+        const store = browserStorage()
+        clearClusterSandboxStorage(store)
+        clearStage1BenchStorage(store)
         this.session = undefined
         index.replaceWith(this.view())
       }
@@ -207,7 +210,7 @@ export class PracticeDesk {
         <div class="mode-links">${link(`#practice/${next.id}`, `Continue at mission ${next.id}`)}<button type="button" class="mode-action is-accent" data-unlock-now>Unlock all missions</button>${mission.cards.map(k => entryLink(conceptForAward(k))).join('')}</div></article>`)
       locked.querySelector<HTMLButtonElement>('[data-unlock-now]')!.onclick = () => {
         game.setUnlockAll(true)
-        notifyUnlock(true)
+        if (notifyUnlock(true)) return
         locked.replaceWith(this.view(id))
       }
       return locked
