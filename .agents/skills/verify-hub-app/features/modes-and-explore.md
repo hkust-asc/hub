@@ -13,7 +13,7 @@ Modes, Atlas & Explore cutaways let a learner move across the four top-level hub
 ## How to get to it (user POV)
 
 - Choose `Learn`, `Practice`, `Weeks`, or `Atlas` in the top navigation bar (or inside the mobile navigation drawer via `#menu-button` below `900px`).
-- Choose `Resources` for the public directory, or **Workshop materials** in the Week 01 brief for its matching materials.
+- Choose `Resources` for the public directory, or **Workshop materials** in a workshop brief (`#weeks/asc01`, `#weeks/asc27-first-principles`) for its matching materials.
 - Choose `Concept Atlas`, any domain under `HPC4 System` / `Workflow & Code`, or `Cluster schematic` / `A30 node cutaway` under `Direct Scenes` in the left sidebar.
 - Activate `Open anatomy` inside the `#cluster` inspector when `A30 compute nodes` is selected.
 - Choose `#think-back` in the workspace header to return to the prior route or owning domain hub.

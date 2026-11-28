@@ -46,6 +46,7 @@ const lessonLoaders: Record<LessonId, () => Promise<{ lesson: StageScenarioOptio
   'linux-fs': () => import('./linux-fs/player'),
   'first-job': () => import('./first-job/player'),
   'module-load': () => import('./module-load/player'),
+  'cache-lines': () => import('./cache-lines/player'),
 }
 
 const app = document.querySelector<HTMLDivElement>('#app')!

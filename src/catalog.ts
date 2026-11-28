@@ -5,7 +5,7 @@ import { codex } from './platform/codex.ts'
 import { getResourcePage, resourcePageTitle, resourcesRoute } from './platform/resource-catalog.ts'
 
 export type CategoryId = 'nodes' | 'interconnect' | 'software' | 'linux' | 'gpu-scaling'
-export type LessonId = 'host-to-gpu' | 'ssh-tmux' | 'streams' | 'linux-fs' | 'first-job' | 'module-load'
+export type LessonId = 'host-to-gpu' | 'ssh-tmux' | 'streams' | 'linux-fs' | 'first-job' | 'module-load' | 'cache-lines'
 export type EntryKind = 'scene' | 'subject' | 'scenario' | 'planned'
 export type EvidenceBasis = 'published' | 'illustrative' | 'workshop'
 
@@ -264,6 +264,41 @@ const architectureEntries: readonly EntryDef[] = [
   },
 
   // 02. Memory, Bus & Storage
+  {
+    id: 'cache-locality',
+    title: 'Cache lines & spatial locality',
+    shortTitle: 'Cache locality',
+    category: 'interconnect',
+    kind: 'subject',
+    tone: 'green',
+    glyph: 'cache-lines',
+    question: 'Why does inner-loop stride change runtime by 5–10× without changing FLOPs?',
+    summary: '64-byte cache-line transfers reward contiguous row walks and penalize large-stride column jumps.',
+    formatLabel: 'Concept Subject · Stage 1 physics',
+    evidenceBasis: 'published',
+    evidenceLabel: '64 B x86-64 cache line · Stage 1',
+    keywords: 'cache line spatial temporal locality stride row-major ijk ikj gemm roofline l1d',
+    target: { type: 'concept', id: 'cache-locality' },
+    related: ['cache-lines', 'host-memory', 'cpu-sockets'],
+  },
+  {
+    id: 'cache-lines',
+    title: 'Cache lines & loop order',
+    shortTitle: 'Cache lines',
+    category: 'interconnect',
+    kind: 'scenario',
+    tone: 'green',
+    glyph: 'cache-lines',
+    question: 'Both ijk and ikj matrix loops execute the exact same 2N³ FLOPs—why does reordering two lines cut runtime by 5–10×?',
+    summary: 'Contrasts stride-N column misses against unit-stride row streaming across 64-byte DDR5 cache lines, L1d, and SIMD FMA lanes.',
+    formatLabel: 'Guided Scenario · 5 steps',
+    segments: 5,
+    evidenceBasis: 'illustrative',
+    evidenceLabel: '64 B line (8 × FP64) · Illustrative slice',
+    keywords: 'cache lines loop order ijk ikj gemm stride l1 ddr5 roofline',
+    target: { type: 'lesson', lesson: 'cache-lines' },
+    related: ['cache-locality', 'host-memory', 'cpu-sockets'],
+  },
   {
     id: 'host-memory',
     title: 'Host DDR5 memory',
@@ -663,7 +698,7 @@ export const entries: readonly EntryDef[] = [...architectureEntries, ...newCards
 
 const categoryMap = new Map(categories.map(category => [category.id, category]))
 const entryMap = new Map(entries.map(entry => [entry.id, entry]))
-const validLessons = new Set<LessonId>(['host-to-gpu', 'ssh-tmux', 'streams', 'linux-fs', 'first-job', 'module-load'])
+const validLessons = new Set<LessonId>(['host-to-gpu', 'ssh-tmux', 'streams', 'linux-fs', 'first-job', 'module-load', 'cache-lines'])
 
 export function getCategory(id: CategoryId): CategoryDef {
   return categoryMap.get(id)!

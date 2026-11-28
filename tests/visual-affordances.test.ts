@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { getEntry, parseRoute } from '../src/catalog.ts'
 import type { LessonId } from '../src/catalog.ts'
+import { cacheStageSpec, cacheSteps } from '../src/cache-lines/story.ts'
 import { jobStageSpec, jobSteps } from '../src/first-job/story.ts'
 import { createLayout } from '../src/layout.ts'
 import { fsStageSpec, fsSteps } from '../src/linux-fs/story.ts'
@@ -24,6 +25,7 @@ const allLessons: readonly LessonId[] = [
   'first-job',
   'module-load',
   'host-to-gpu',
+  'cache-lines',
 ]
 
 test('stage rail navigation labels next steps and replaces final-step dead ends with valid continuations', () => {
@@ -91,46 +93,49 @@ test('stage rail navigation labels next steps and replaces final-step dead ends 
 
 test('spotlight halos stay strictly inside SVG viewBox bounds across every scenario in wide and compact modes', () => {
   const suites = [
-    { spec: streamStageSpec, steps: streamSteps.length },
-    { spec: sshStageSpec, steps: sshSteps.length },
-    { spec: fsStageSpec, steps: fsSteps.length },
-    { spec: jobStageSpec, steps: jobSteps.length },
-    { spec: moduleStageSpec, steps: moduleSteps.length },
+    { spec: streamStageSpec, steps: streamSteps.length, variants: ['default'] },
+    { spec: sshStageSpec, steps: sshSteps.length, variants: ['default'] },
+    { spec: fsStageSpec, steps: fsSteps.length, variants: ['default'] },
+    { spec: jobStageSpec, steps: jobSteps.length, variants: ['default'] },
+    { spec: moduleStageSpec, steps: moduleSteps.length, variants: ['default'] },
+    { spec: cacheStageSpec, steps: cacheSteps.length, variants: ['ijk', 'ikj'] },
   ] as const
 
-  for (const { spec, steps } of suites) {
+  for (const { spec, steps, variants } of suites) {
     for (const mode of ['wide', 'compact'] as const) {
       const isCompact = mode === 'compact'
       const sceneSize = isCompact ? spec.compactSize : spec.wideSize
-      for (let step = 0; step < steps; step++) {
-        const frame = spec.evaluate(step, 1, 'default' as never, isCompact)
-        const overrides: Record<string, { x: number; y: number }> = {}
-        for (const entity of spec.entities) {
-          const ov = frame.entities[entity.id as keyof typeof frame.entities]?.overridePos
-          const pos = isCompact ? ov?.compact : ov?.wide
-          if (pos) overrides[entity.id] = pos
-        }
-        const worldBoxes = resolveEntityWorldBoxes(spec.entities as never, mode, overrides)
-        const cam = planCameraViewBox({
-          sceneSize,
-          boxes: worldBoxes,
-          focus: frame.cameraFocus as readonly string[] | undefined,
-          fitOverride: false,
-        })
+      for (const variant of variants) {
+        for (let step = 0; step < steps; step++) {
+          const frame = spec.evaluate(step, 1, variant as never, isCompact)
+          const overrides: Record<string, { x: number; y: number }> = {}
+          for (const entity of spec.entities) {
+            const ov = frame.entities[entity.id as keyof typeof frame.entities]?.overridePos
+            const pos = isCompact ? ov?.compact : ov?.wide
+            if (pos) overrides[entity.id] = pos
+          }
+          const worldBoxes = resolveEntityWorldBoxes(spec.entities as never, mode, overrides)
+          const cam = planCameraViewBox({
+            sceneSize,
+            boxes: worldBoxes,
+            focus: frame.cameraFocus as readonly string[] | undefined,
+            fitOverride: false,
+          })
 
-        for (const entity of spec.entities) {
-          const eState = frame.entities[entity.id as keyof typeof frame.entities]
-          if (eState?.hidden || !eState?.emphasis) continue
-          const geom = computeSpotlightGeometry(worldBoxes[entity.id], cam.rect, 4, 1.5)
-          assert.ok(geom, `${spec.id} [${mode}/step ${step}/${entity.id}] missing spotlight geometry`)
-          assert.ok(
-            geom.halo.x >= cam.rect.x + 1.5 &&
-            geom.halo.y >= cam.rect.y + 1.5 &&
-            geom.halo.x + geom.halo.w <= cam.rect.x + cam.rect.w - 1.5 &&
-            geom.halo.y + geom.halo.h <= cam.rect.y + cam.rect.h - 1.5,
-            `${spec.id} [${mode}/step ${step}/${entity.id}] spotlight clipped viewBox`,
-          )
-          assert.match(geom.cornersPath, /^M /)
+          for (const entity of spec.entities) {
+            const eState = frame.entities[entity.id as keyof typeof frame.entities]
+            if (eState?.hidden || !eState?.emphasis) continue
+            const geom = computeSpotlightGeometry(worldBoxes[entity.id], cam.rect, 4, 1.5)
+            assert.ok(geom, `${spec.id} [${mode}/${variant}/step ${step}/${entity.id}] missing spotlight geometry`)
+            assert.ok(
+              geom.halo.x >= cam.rect.x + 1.5 &&
+              geom.halo.y >= cam.rect.y + 1.5 &&
+              geom.halo.x + geom.halo.w <= cam.rect.x + cam.rect.w - 1.5 &&
+              geom.halo.y + geom.halo.h <= cam.rect.y + cam.rect.h - 1.5,
+              `${spec.id} [${mode}/${variant}/step ${step}/${entity.id}] spotlight clipped viewBox`,
+            )
+            assert.match(geom.cornersPath, /^M /)
+          }
         }
       }
     }
@@ -180,11 +185,12 @@ test('interactive cues and Practice mission navigation reflect inspect state and
   const navMission2 = describeMissionNav(levels, 2, id => game.isUnlocked(id))
   assert.equal(navMission2.prev?.route, '#practice/1')
   assert.equal(navMission2.next?.route, '#practice/3')
+  assert.equal(navMission2.weekBrief?.route, '#weeks/asc01')
 
   const navFinal = describeMissionNav(levels, 6, id => game.isUnlocked(id))
   assert.equal(navFinal.prev?.route, '#practice/5')
   assert.equal(navFinal.next, null)
-  assert.equal(navFinal.weekBrief?.route, '#weeks/asc01')
+  assert.equal(navFinal.weekBrief?.route, '#weeks/asc27-first-principles')
 })
 
 test('concept sheets expose domain-scoped Prev/Next strips and Week views advance 01->04 recommendations', () => {
@@ -232,4 +238,26 @@ test('concept sheets expose domain-scoped Prev/Next strips and Week views advanc
   assert.match(midWeek, /data-week-mission="1" data-status="complete"/)
   assert.match(midWeek, /data-week-mission="2" data-status="next"/)
   assert.match(midWeek, /Continue 02 \/ Practice: Mission 2/)
+
+  // ASC01 second week track keeps hardware/locality focus (zero premature Slurm/Lmod), Stage 1 lab links, and mixed Atlas sheets
+  const freshAsc01Track = renderWeekView('asc27-first-principles', progress, game)
+  assert.match(freshAsc01Track, /href="#resources\/asc27-first-principles"[^>]*>Workshop materials/)
+  assert.match(freshAsc01Track, /data-week-lesson="cache-lines" data-status="next"/)
+  assert.doesNotMatch(freshAsc01Track, /data-week-lesson="module-load"|data-week-lesson="first-job"|data-week-concept="lmod"|data-week-concept="slurm"/)
+  assert.match(freshAsc01Track, /href="https:\/\/hkust-asc\.github\.io\/asc27-curriculum\/stage1-foundations\.html#cache"/)
+
+  for (const lid of ['cache-lines', 'host-to-gpu'] as const) {
+    progress.record(lid, stepBookmarkPosition(4, 5, true))
+  }
+  for (const qid of ['layers', 'stage1-labs', 'audit-run'] as const) {
+    progress.checkQuest(`asc27-first-principles/${qid}`, true)
+  }
+  const doneTrack = renderWeekView('asc27-first-principles', progress, {
+    isComplete: (mid: number) => mid === 5 || mid === 6,
+    isUnlocked: () => true,
+    store: { state: { completed: [5, 6], cards: ['signals', 'login-node', 'hardware', 'audit'], history: [] } } as never,
+  })
+  assert.match(doneTrack, /week-step-pill is-done is-current" data-week-stage="04"[\s\S]*data-stage-count="04">2\/2 ✓/)
+  assert.match(doneTrack, /data-week-concept="cache-locality"[\s\S]*Reference/)
+  assert.match(doneTrack, /data-week-concept="hardware"[\s\S]*Practiced ✓/)
 })

@@ -11,6 +11,7 @@ import {
 } from '../src/catalog.ts'
 import { createIsoProjector } from '../src/iso.ts'
 import { initialState, transferPath, updateState } from '../src/model.ts'
+import { evaluateCacheFrame, cacheStageSpec, cacheSteps } from '../src/cache-lines/story.ts'
 import { evaluateJobStep, jobStageSpec, jobSteps } from '../src/first-job/story.ts'
 import { evaluateGpuStep, gpuSteps } from '../src/host-to-gpu/story.ts'
 import { evaluateFsStep, fsStageSpec, fsSteps } from '../src/linux-fs/story.ts'
@@ -102,6 +103,28 @@ test('every schematic and 2.5D stage spec has non-overlapping bounds and valid w
     const issues = validateStageSpec(spec as never, steps, ['default'])
     assert.deepEqual(issues, [], `Layout issues in ${spec.id}: ${issues.join('; ')}`)
   }
+
+  const cacheIssues = validateStageSpec(cacheStageSpec, cacheSteps.length, ['ijk', 'ikj'])
+  assert.deepEqual(cacheIssues, [], `Layout issues in cache-lines: ${cacheIssues.join('; ')}`)
+})
+
+test('cache-lines scenario contrasts stride-N column misses (ijk) against unit-stride L1 reuse (ikj)', () => {
+  assert.deepEqual(parseRoute('#lesson/cache-lines'), { view: 'lesson', lesson: 'cache-lines' })
+  assert.deepEqual(parseRoute('#lesson/cache-lines/3'), { view: 'lesson', lesson: 'cache-lines', step: 3 })
+
+  const ijkNext = evaluateCacheFrame(2, 1, 'ijk', false)
+  const ikjNext = evaluateCacheFrame(2, 1, 'ikj', false)
+  assert.equal(ijkNext.wires['bus-b1'].visible, true)
+  assert.equal(ijkNext.wires['bus-b2'].visible, true)
+  assert.equal(ikjNext.wires['bus-b1'].visible, false)
+  assert.equal(ikjNext.wires['bus-b2'].visible, false)
+  assert.equal(ikjNext.wires['l1-to-fma'].active, true)
+
+  const ijkEvict = evaluateCacheFrame(3, 1, 'ijk', false)
+  const ikjReuse = evaluateCacheFrame(3, 1, 'ikj', false)
+  assert.equal(ijkEvict.wires['bus-b0'].faultMark, true)
+  assert.equal(ijkEvict.entities['l1-slot'].badge, 'EVICTED')
+  assert.equal(ikjReuse.entities['l1-slot'].badge, 'REUSED')
 })
 
 test('stage runner rests in reader-paced mode, advances on autoplay dwell, freezes in inspect, and replays on variant switch', () => {

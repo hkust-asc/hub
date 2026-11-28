@@ -20,6 +20,7 @@ import {
   trailSnapshotForCurrent,
 } from '../src/catalog.ts'
 import type { CategoryId, EntryDef, LessonId, ParsedRoute, TrailItem } from '../src/catalog.ts'
+import { cacheSteps } from '../src/cache-lines/story.ts'
 import { jobSteps } from '../src/first-job/story.ts'
 import { gpuSteps } from '../src/host-to-gpu/story.ts'
 import { fsSteps } from '../src/linux-fs/story.ts'
@@ -70,7 +71,7 @@ export const STATE_MACHINES: readonly StateMachineSpec[] = [
     states: [
       'learn (#learn)',
       'practice-index (#practice) & practice-mission (#practice/1..6)',
-      'weeks-index (#weeks) & week-detail (#weeks/asc01)',
+      'weeks-index (#weeks) & week-detail (#weeks/<id>)',
       'resource-directory (#resources) & workshop/collection details (#resources/<id>)',
       'atlas-all (#atlas) & atlas-domains (#atlas/domains)',
       'domain-hub (#atlas/<category>)',
@@ -245,6 +246,7 @@ export const LESSON_STEP_COUNTS: Readonly<Record<LessonId, number>> = {
   'linux-fs': fsSteps.length,
   'first-job': jobSteps.length,
   'module-load': moduleSteps.length,
+  'cache-lines': cacheSteps.length,
 }
 
 export type RouteNodeKind =
@@ -1142,7 +1144,7 @@ export function renderMermaidStatecharts(graph: LinkGraph = buildLinkGraph()): s
     '  state "Practice Index (#practice)" as Practice',
     `  state "Simulated Missions (#practice/1..6 · ${counts.get('mission') ?? 0})" as Missions`,
     '  state "Weeks Index (#weeks)" as Weeks',
-    `  state "Workshop Briefs (#weeks/asc01 · ${counts.get('week') ?? 0})" as WeekDetail`,
+    `  state "Workshop Briefs (#weeks/<id> · ${counts.get('week') ?? 0})" as WeekDetail`,
     '  state "Resources (#resources)" as Resources',
     `  state "Resource Details (#resources/<id> · ${counts.get('resource-detail') ?? 0})" as ResourceDetails`,
     '',

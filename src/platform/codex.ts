@@ -96,6 +96,13 @@ export const codex: Readonly<Record<string, CodexCard>> = {
     takeaway: 'It schedules a process; it does not carry the application’s data.',
     lookup: 'On a Slurm system consult sbatch --help and man sbatch.', review: 'Explain the resource request, then review the job script.',
   },
+  'cache-locality': {
+    title: 'Cache lines & spatial locality',
+    definition: 'CPUs transfer memory between DDR5 and cache in fixed 64-byte cache lines (8 contiguous FP64 values), not individual scalars.',
+    takeaway: 'Unit-stride inner loops use all 8 doubles per line; large row jumps waste fetched bytes and stall on DRAM bandwidth.',
+    lookup: 'Inspect cache sizes with lscpu | grep -i cache and compare loop orders under gcc -O3 -std=c11.',
+    review: 'Check which array index moves fastest in the innermost loop and verify numerical error against an FP64 reference.',
+  },
 }
 
 export function conceptForAward(key: string): string {

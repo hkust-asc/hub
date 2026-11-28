@@ -21,6 +21,7 @@ const lessonReferences: Partial<Record<LessonId, string[]>> = {
   streams: ['standard-streams'],
   'module-load': ['path', 'environment'],
   'ssh-tmux': ['signals'],
+  'cache-lines': ['cache-locality', 'host-memory', 'cpu-sockets'],
 }
 
 export function conceptsForLesson(id: LessonId) {
