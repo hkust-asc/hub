@@ -16,6 +16,8 @@ export interface LevelState {
   extracted?: boolean;
   original?: FileEntry;
   hardware?: boolean;
+  checkedFast?: boolean;
+  checkedIkj?: boolean;
   located?: boolean;
   stopped?: boolean;
 }

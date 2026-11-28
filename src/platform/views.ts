@@ -2,6 +2,11 @@ import { categories, entries, filterEntries, getEntry, routeForEntry, routeForTa
 import type { EntryDef, LessonId, ParsedRoute } from '../catalog.ts'
 import { renderGlyph } from '../glyphs.ts'
 import { clusterTopics, topics } from '../model.ts'
+import type { MountedClusterSandbox } from '../practice/cluster-sandbox.ts'
+import {
+  CLUSTER_ONBOARDING_CARDS,
+  clusterOnboardingMission,
+} from '../practice/cluster-onboarding-mission.ts'
 import { Game } from '../practice/engine/game.ts'
 import { levels } from '../practice/engine/levels/index.ts'
 import { progressStore } from '../practice/engine/storage.ts'
@@ -17,7 +22,18 @@ import { renderWorkshopMaterialsLink, showResources } from './resources.ts'
 
 type Page = Extract<ParsedRoute, { view: 'learn' | 'practice' | 'weeks' | 'concept' | 'resources' }>
 let practice: PracticeDesk | undefined
+let activeSandbox: MountedClusterSandbox | null = null
+let sandboxLoadToken = 0
+
 function desk() { return practice ??= new PracticeDesk(new Game(browserStorage())) }
+
+export function disposeActiveSandbox(): void {
+  sandboxLoadToken++
+  if (activeSandbox) {
+    activeSandbox.dispose()
+    activeSandbox = null
+  }
+}
 
 export function completedPracticeMissions(): readonly number[] {
   return practice
@@ -71,6 +87,12 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
     ...(target.type === 'scene' ? [link(routeForTarget(target)!, `Inspect in ${target.scene === 'a30' ? 'A30 cutaway' : 'cluster scene'}`)] : []),
     ...entries.filter(s => s.kind === 'scenario' && conceptsForLesson(s.id as LessonId).includes(e.id)).map(s => link(routeForTarget(s.target)!, `Learn · ${s.title}`)),
     ...levels.filter(m => m.cards.some(key => conceptForAward(key) === e.id)).map(m => link(`#practice/${m.id}`, `Practice · ${m.title}`)),
+    ...(CLUSTER_ONBOARDING_CARDS.some(key => conceptForAward(key) === e.id)
+      ? [
+          link('#practice/cluster-onboarding', `Practice · ${clusterOnboardingMission.title}`),
+          link('#practice/sandbox', 'Cluster Playground'),
+        ]
+      : []),
     ...weeks.filter(w => w.concepts.includes(e.id)).map(w => link(`#weeks/${w.id}`, w.title)),
   ]
   return `<article class="concept-sheet" data-tone="${e.tone}">
@@ -88,7 +110,10 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
 
 type WeekStageNum = '01' | '02' | '03' | '04'
 
-const practiceAwardConcepts = new Set(levels.flatMap(m => m.cards.map(conceptForAward)))
+const practiceAwardConcepts = new Set([
+  ...levels.flatMap(m => m.cards.map(conceptForAward)),
+  ...CLUSTER_ONBOARDING_CARDS.map(conceptForAward),
+])
 
 function questHref(w: WorkshopWeek, q: FieldQuest): string {
   return q.href ?? `${w.source}#${q.anchor}`
@@ -307,6 +332,7 @@ export function renderWeekView(
 }
 
 export function showPage(host: HTMLElement, route: Page, progress: LearningProgress) {
+  disposeActiveSandbox()
   if (route.view === 'resources') {
     showResources(host, route.detail ? getResourcePage(route.detail)! : undefined)
     return
@@ -314,6 +340,23 @@ export function showPage(host: HTMLElement, route: Page, progress: LearningProgr
   const d = desk()
   d.game.setUnlockAll(progress.unlockAllMissions)
   if (route.view === 'practice') {
+    if (route.sandbox) {
+      const mode = route.sandbox
+      const token = ++sandboxLoadToken
+      host.innerHTML = '<div class="lesson-loading">Loading simulated HPC4 cluster…</div>'
+      void import('../practice/cluster-sandbox.ts')
+        .then(({ mountClusterSandboxPage }) => {
+          if (token !== sandboxLoadToken) return
+          activeSandbox = mountClusterSandboxPage(host, mode, d.game)
+        })
+        .catch(error => {
+          console.error('Could not open Cluster Sandbox', error)
+          if (token === sandboxLoadToken) {
+            host.textContent = 'This sandbox could not be loaded. Reload to try again.'
+          }
+        })
+      return
+    }
     host.replaceChildren(d.view(route.mission, enabled => progress.setUnlockAllMissions(enabled)))
     return
   }

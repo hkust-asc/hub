@@ -107,7 +107,10 @@ function progressForEntry(entryId: string): string | undefined {
 
 function canonicalHash(): string {
   if (currentRoute.view === 'learn') return '#learn'
-  if (currentRoute.view === 'practice') return currentRoute.mission ? `#practice/${currentRoute.mission}` : '#practice'
+  if (currentRoute.view === 'practice') {
+    if (currentRoute.sandbox) return `#practice/${currentRoute.sandbox}`
+    return currentRoute.mission ? `#practice/${currentRoute.mission}` : '#practice'
+  }
   if (currentRoute.view === 'weeks') return currentRoute.week ? `#weeks/${currentRoute.week}` : '#weeks'
   if (currentRoute.view === 'resources') return resourcesRoute(currentRoute.detail)
   if (currentRoute.view === 'concept') return `#atlas/concept/${currentRoute.id}`
@@ -413,7 +416,10 @@ function render(): void {
   const page = currentRoute
   const isPlatformPage = page.view === 'learn' || page.view === 'practice' || page.view === 'weeks' || page.view === 'concept' || page.view === 'resources'
   platform.hidden = !isPlatformPage
-  if (platform.hidden) platform.replaceChildren()
+  if (platform.hidden) {
+    viewsModule?.disposeActiveSandbox()
+    platform.replaceChildren()
+  }
   const mode = page.view === 'lesson' || page.view === 'learn' ? 'learn'
     : page.view === 'practice' || page.view === 'weeks' || page.view === 'resources' ? page.view : 'atlas'
   document.querySelectorAll<HTMLElement>('[data-mode]').forEach(a => {
@@ -432,7 +438,14 @@ function render(): void {
 
   if (isPlatformPage) {
     title = page.view === 'learn' ? 'Guided walkthroughs'
-      : page.view === 'practice' ? (page.mission ? `Practice · Mission ${page.mission}` : 'Practice missions')
+      : page.view === 'practice'
+        ? page.sandbox === 'sandbox'
+          ? 'Practice · Cluster Playground'
+          : page.sandbox === 'cluster-onboarding'
+            ? 'Practice · Cluster Onboarding'
+            : page.mission
+              ? `Practice · Mission ${page.mission}`
+              : 'Practice missions'
       : page.view === 'weeks' ? (weeks.find(w => w.id === page.week)?.title ?? 'Weekly workshops')
       : page.view === 'resources' ? resourcePageTitle(page.detail)
       : getEntry(page.id)!.title

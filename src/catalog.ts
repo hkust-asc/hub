@@ -53,9 +53,11 @@ export interface TrailItem {
   tone: Tone
 }
 
+import type { ClusterSandboxRoute } from './practice/cluster-onboarding-mission.ts'
+
 export type ParsedRoute =
   | { view: 'learn' }
-  | { view: 'practice'; mission?: number }
+  | { view: 'practice'; mission?: number; sandbox?: ClusterSandboxRoute }
   | { view: 'weeks'; week?: string }
   | { view: 'resources'; detail?: string }
   | { view: 'concept'; id: string }
@@ -782,8 +784,12 @@ export function parseRoute(hash: string): ParsedRoute {
   if (!cleaned || cleaned === 'atlas') return { view: 'atlas', mode: 'all' }
   const [head, tail, id] = cleaned.split('/')
   if (head === 'learn') return { view: 'learn' }
-  if (head === 'practice') return Object.hasOwn(missionLessons, tail)
-    ? { view: 'practice', mission: Number(tail) } : { view: 'practice' }
+  if (head === 'practice') {
+    if (tail === 'sandbox' || tail === 'cluster-onboarding') return { view: 'practice', sandbox: tail }
+    return Object.hasOwn(missionLessons, tail)
+      ? { view: 'practice', mission: Number(tail) }
+      : { view: 'practice' }
+  }
   if (head === 'weeks') return weeks.some(item => item.id === tail) ? { view: 'weeks', week: tail } : { view: 'weeks' }
   if (head === 'resources') {
     const page = tail && id === undefined ? getResourcePage(tail) : undefined
@@ -853,9 +859,17 @@ export function trailSnapshotForCurrent(
   sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId },
 ): TrailItem {
   if (route.view === 'learn') return { route: '#learn', label: 'Learn', glyph: 'host-to-gpu', tone: 'blue' }
-  if (route.view === 'practice') return route.mission
-    ? { route: `#practice/${route.mission}`, label: `Mission ${route.mission}`, glyph: 'linux-fs', tone: 'green' }
-    : { route: '#practice', label: 'Practice', glyph: 'linux-fs', tone: 'green' }
+  if (route.view === 'practice') {
+    if (route.sandbox === 'sandbox') {
+      return { route: '#practice/sandbox', label: 'Cluster Playground', glyph: 'first-job', tone: 'blue' }
+    }
+    if (route.sandbox === 'cluster-onboarding') {
+      return { route: '#practice/cluster-onboarding', label: 'Cluster Onboarding', glyph: 'first-job', tone: 'green' }
+    }
+    return route.mission
+      ? { route: `#practice/${route.mission}`, label: `Mission ${route.mission}`, glyph: 'linux-fs', tone: 'green' }
+      : { route: '#practice', label: 'Practice', glyph: 'linux-fs', tone: 'green' }
+  }
   if (route.view === 'weeks') return route.week
     ? { route: `#weeks/${route.week}`, label: weeks.find(w => w.id === route.week)!.title, glyph: 'first-job', tone: 'amber' }
     : { route: '#weeks', label: 'Weeks', glyph: 'first-job', tone: 'amber' }
@@ -885,7 +899,11 @@ export function fallbackBackTarget(
   sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId },
 ): TrailItem | null {
   if (route.view === 'learn') return null
-  if (route.view === 'practice') return route.mission ? { route: '#practice', label: 'Practice', glyph: 'linux-fs', tone: 'green' } : null
+  if (route.view === 'practice') {
+    return route.mission || route.sandbox
+      ? { route: '#practice', label: 'Practice', glyph: 'linux-fs', tone: 'green' }
+      : null
+  }
   if (route.view === 'weeks') return route.week ? { route: '#weeks', label: 'Weeks', glyph: 'first-job', tone: 'amber' } : null
   if (route.view === 'resources') return route.detail ? { route: resourcesRoute(), label: 'Resources', glyph: 'linux-fs', tone: 'slate' } : null
   if (route.view === 'atlas') return null
