@@ -210,7 +210,8 @@ export function xray(input: string, cwd: string = WORKSPACE, host = "asc-node"):
     } else if (command === "rm" && resolvePath(value, cwd) === "/") {
       type = "danger";
     } else if ((command === "rm" && (/^-[rf]+$/.test(value) || /^--(recursive|force)$/.test(value)))
-      || (host.startsWith("login-node") && basename(command) === "hpl_benchmark" && (value.startsWith("--threads") || /^\d+$/.test(value)))) {
+      || (host.startsWith("login-node") && basename(command) === "hpl_benchmark" && (value.startsWith("--threads") || /^\d+$/.test(value)))
+      || /^(-ffast-math|--fast-math|--skip-check|--no-verify)$/.test(value)) {
       type = "danger";
     } else if (/^[-+][-\w]/.test(value)) {
       type = "flag";

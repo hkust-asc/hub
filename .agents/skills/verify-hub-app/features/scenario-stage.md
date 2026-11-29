@@ -6,13 +6,13 @@ Scenario Stage mounts guided interactive walkthroughs (`#lesson/<id>` and `#less
 
 - `stage-stepping` advances and rewinds steps via `[data-stage-prev]`, `[data-stage-next]`, `.stage-step-btn` pills, and `ArrowLeft` / `ArrowRight`, settling at `beatProgress = 1`.
 - `stage-autoplay-inspect` runs Autoplay (`[data-stage-play]` or `Space`), freezes beat/dwell on `Inspect` (`[data-stage-inspect]`, `I`, or component click), and restores pre-inspect Autoplay intent on `Escape` / `ToggleInspect`.
-- `stage-variants-fit` switches `Local` vs. `Cross-socket` (`[data-stage-variant]`) and toggles `Fit` (`[data-stage-fit]` / `0`) on zoomed isometric steps.
+- `stage-variants-fit` switches scenario variants such as `Local` vs. `Cross-socket` or `Column stride (ijk)` vs. `Row stream (ikj)` (`[data-stage-variant]`) and toggles `Fit` (`[data-stage-fit]` / `0`) on zoomed isometric steps.
 - `stage-reduced-motion` snaps step progress immediately to `scaleX(1)` (`beatProgress = 1`) when `prefers-reduced-motion: reduce` is active.
 - `stage-bookmark-resume` persists progress in `localStorage['hpc4:learning:v1']` and surfaces `#resume-slot` in the sidebar on other views.
 
 ## How to get to it (user POV)
 
-- Open `#learn` and choose any scenario card (`Host to GPU`, `SSH & tmux`, `Streams & redirection`, `Linux filesystem`, `Job walkthrough`, `Environment modules`).
+- Open `#learn` and choose any scenario card (`Cache lines & loop order`, `Host to GPU`, `SSH & tmux`, `Streams & redirection`, `Linux filesystem`, `Job walkthrough`, `Environment modules`).
 - Choose a Guided Scenario tile on `#atlas`, `#atlas/domains`, or `#atlas/<category>`.
 - Navigate directly to `#lesson/<id>` or deep-link to a 1-based step `#lesson/<id>/<step>`.
 - Choose the `Resume scenario` card in `#resume-slot` in the left sidebar.

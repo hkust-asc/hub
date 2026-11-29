@@ -1,10 +1,17 @@
 import type { Game } from './engine/game.ts'
 import type { Level } from './engine/levels/index.ts'
 import { getEntry } from '../catalog.ts'
+import {
+  CLUSTER_ONBOARDING_ID,
+  clearClusterSandboxStorage,
+  clusterOnboardingMission,
+} from './cluster-onboarding-mission.ts'
+import { clearStage1BenchStorage } from './stage1-bench-mission.ts'
 import { tokenize, xray } from './engine/shell.ts'
 import { conceptForAward } from '../platform/codex.ts'
 import { missionLessons, practiceGroups, weeks } from '../platform/curriculum.ts'
 import { entryLink, escapeHtml as esc, link } from '../platform/links.ts'
+import { browserStorage } from '../platform/progress.ts'
 import { stateView, stateViews } from './state-view.ts'
 import type { Run, StateView } from './state-view.ts'
 
@@ -13,8 +20,8 @@ const missionStarters: Readonly<Record<number, readonly string[]>> = {
   2: ['ls -l ~/downloads', 'tldr chmod'],
   3: ['./sensor_dump', 'tldr grep'],
   4: ['echo "$PATH"', 'tldr which'],
-  5: ['lscpu', 'ps aux'],
-  6: ['pwd', 'ls'],
+  5: ['lscpu', 'ls ~/bench', 'cat ~/bench/fast_unverified.log'],
+  6: ['lscpu', 'ls ~/bench', 'cat ~/bench/verified_report.txt'],
 }
 
 export function starterCommandsForMission(id: number): readonly string[] {
@@ -84,12 +91,12 @@ function retentionNote(game: Game): string {
 export class PracticeDesk {
   readonly game: Game
   private session?: { mission: number; node: HTMLElement; refresh: () => void }
-  private onToggleUnlockAll?: (enabled: boolean) => void
+  private onToggleUnlockAll?: (enabled: boolean) => boolean | void
   constructor(game: Game) { this.game = game }
 
-  view(id?: number, onToggleUnlockAll?: (enabled: boolean) => void): HTMLElement {
+  view(id?: number, onToggleUnlockAll?: (enabled: boolean) => boolean | void): HTMLElement {
     if (onToggleUnlockAll) this.onToggleUnlockAll = onToggleUnlockAll
-    const notifyUnlock = (enabled: boolean) => this.onToggleUnlockAll?.(enabled)
+    const notifyUnlock = (enabled: boolean) => Boolean(this.onToggleUnlockAll?.(enabled))
     const game = this.game
     if (!id) {
       const sections = practiceGroups.map(group => {
@@ -124,6 +131,40 @@ export class PracticeDesk {
         </section>`
       }).join('')
 
+      const onboardingDone = game.isComplete(CLUSTER_ONBOARDING_ID)
+      const sandboxSection = `<section class="practice-group" data-group="cluster-sandbox" data-tone="blue">
+        <header class="practice-group-head">
+          <div class="practice-group-title">
+            <span class="step-kicker">Zero-Permit Cluster Sandbox</span>
+            <h2>Simulated HPC4 Cluster (Login + Slurm + Lmod)</h2>
+            <p class="practice-group-sub">While waiting on HPC4 permit hours, rehearse <code>sinfo</code>, <code>module load</code>, <code>sbatch</code>, interactive <code>srun --pty</code> GPU shells, and <code>vim</code>/<code>nano</code> inside an offline multi-node cluster.</p>
+          </div>
+          <div class="practice-group-stats">
+            <span class="mode-meta">${onboardingDone ? '1 / 1' : '0 / 1'} onboarding complete</span>
+            <div class="progress-rail" aria-hidden="true"><span style="width: ${onboardingDone ? 100 : 0}%"></span></div>
+            ${link('#lesson/first-job', 'Learn: First Job Submission →')}
+          </div>
+        </header>
+        <div class="mode-grid">
+          <article class="mode-card" data-tone="green" data-status="${onboardingDone ? 'complete' : 'available'}">
+            <div class="mode-card-top">
+              <span class="mode-meta">Guided Sandbox Practice</span>
+              <span class="status-pill${onboardingDone ? ' is-done' : ''}">${onboardingDone ? 'Complete ✓' : 'Available'}</span>
+            </div>
+            <h3>${link('#practice/cluster-onboarding', clusterOnboardingMission.title)}</h3>
+            <p>${esc(clusterOnboardingMission.objective)}</p>
+          </article>
+          <article class="mode-card" data-tone="blue" data-status="available">
+            <div class="mode-card-top">
+              <span class="mode-meta">Free Play · login01 + gpu-a30</span>
+              <span class="status-pill">Open lab</span>
+            </div>
+            <h3>${link('#practice/sandbox', 'Cluster Sandbox')}</h3>
+            <p>Unscripted access to <code>login01</code>, <code>gpu01</code> (4× NVIDIA A30), <code>cpu01</code>, Slurm queues, Lmod modules, <code>srun --pty /bin/bash</code>, and shared <code>/home</code> + <code>/scratch</code> mounts.</p>
+          </article>
+        </div>
+      </section>`
+
       const index = panel(`<p class="mode-intro">Practice with a simulated shell. Commands change a virtual filesystem in this browser, never your computer or a cluster. Use demo values only.</p>
         <div class="practice-toolbar" data-tone="green">
           <p class="mode-note">${retentionNote(game)}</p>
@@ -135,6 +176,7 @@ export class PracticeDesk {
             <button class="mode-action" type="button" data-reset>Reset practice progress</button>
           </div>
         </div>
+        ${sandboxSection}
         ${sections}`)
       index.querySelector<HTMLInputElement>('[data-unlock-all]')!.onchange = event => {
         const enabled = (event.target as HTMLInputElement).checked
@@ -145,6 +187,9 @@ export class PracticeDesk {
       index.querySelector<HTMLButtonElement>('[data-reset]')!.onclick = () => {
         if (!window.confirm('Clear all practice completions, simulator history and the current virtual filesystem? Learn and Weeks progress will be kept.')) return
         game.reset()
+        const store = browserStorage()
+        clearClusterSandboxStorage(store)
+        clearStage1BenchStorage(store)
         this.session = undefined
         index.replaceWith(this.view())
       }
@@ -165,7 +210,7 @@ export class PracticeDesk {
         <div class="mode-links">${link(`#practice/${next.id}`, `Continue at mission ${next.id}`)}<button type="button" class="mode-action is-accent" data-unlock-now>Unlock all missions</button>${mission.cards.map(k => entryLink(conceptForAward(k))).join('')}</div></article>`)
       locked.querySelector<HTMLButtonElement>('[data-unlock-now]')!.onclick = () => {
         game.setUnlockAll(true)
-        notifyUnlock(true)
+        if (notifyUnlock(true)) return
         locked.replaceWith(this.view(id))
       }
       return locked

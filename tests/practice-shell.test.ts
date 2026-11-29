@@ -123,3 +123,18 @@ test("navigation and completion follow the virtual working directory and PATH", 
   shell.run("chmod +x ~/bin/lab-tool");
   assert.deepEqual(shell.complete("lab-", true), ["lab-tool"]);
 });
+
+test("hardware telemetry reports dual-socket Xeon cache hierarchy and process signals clean up PIDs", () => {
+  const shell = new Shell();
+  const cpu = shell.run("lscpu");
+  assert.equal(cpu.code, 0);
+  assert.match(cpu.stdout, /Xeon\(R\) Gold 6448Y/);
+  assert.match(cpu.stdout, /L1d cache:.*48 KiB per core/);
+  assert.match(cpu.stdout, /NUMA node1 CPU\(s\):\s+32-63/);
+  assert.match(shell.run("free -h").stdout, /512Gi/);
+
+  shell.processes.push({ pid: 4821, cpu: 99.3, memory: 1536, name: "stress_matmul" });
+  assert.match(shell.run("ps aux").stdout, /4821.*stress_matmul/);
+  assert.match(shell.run("kill -9 4821").stdout, /SIGKILL.*4821/);
+  assert.equal(shell.run("kill 4821").code, 1);
+});

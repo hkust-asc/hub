@@ -46,6 +46,7 @@ const lessonLoaders: Record<LessonId, () => Promise<{ lesson: StageScenarioOptio
   'linux-fs': () => import('./linux-fs/player'),
   'first-job': () => import('./first-job/player'),
   'module-load': () => import('./module-load/player'),
+  'cache-lines': () => import('./cache-lines/player'),
 }
 
 const app = document.querySelector<HTMLDivElement>('#app')!
@@ -106,7 +107,10 @@ function progressForEntry(entryId: string): string | undefined {
 
 function canonicalHash(): string {
   if (currentRoute.view === 'learn') return '#learn'
-  if (currentRoute.view === 'practice') return currentRoute.mission ? `#practice/${currentRoute.mission}` : '#practice'
+  if (currentRoute.view === 'practice') {
+    if (currentRoute.sandbox) return `#practice/${currentRoute.sandbox}`
+    return currentRoute.mission ? `#practice/${currentRoute.mission}` : '#practice'
+  }
   if (currentRoute.view === 'weeks') return currentRoute.week ? `#weeks/${currentRoute.week}` : '#weeks'
   if (currentRoute.view === 'resources') return resourcesRoute(currentRoute.detail)
   if (currentRoute.view === 'concept') return `#atlas/concept/${currentRoute.id}`
@@ -412,8 +416,12 @@ function render(): void {
   const page = currentRoute
   const isPlatformPage = page.view === 'learn' || page.view === 'practice' || page.view === 'weeks' || page.view === 'concept' || page.view === 'resources'
   platform.hidden = !isPlatformPage
-  if (platform.hidden) platform.replaceChildren()
+  if (platform.hidden) {
+    viewsModule?.disposeActiveSandbox()
+    platform.replaceChildren()
+  }
   const mode = page.view === 'lesson' || page.view === 'learn' ? 'learn'
+    : page.view === 'practice' && page.sandbox === 'sandbox' ? 'sandbox'
     : page.view === 'practice' || page.view === 'weeks' || page.view === 'resources' ? page.view : 'atlas'
   document.querySelectorAll<HTMLElement>('[data-mode]').forEach(a => {
     if (a.dataset.mode === mode) a.setAttribute('aria-current', 'location')
@@ -431,7 +439,14 @@ function render(): void {
 
   if (isPlatformPage) {
     title = page.view === 'learn' ? 'Guided walkthroughs'
-      : page.view === 'practice' ? (page.mission ? `Practice · Mission ${page.mission}` : 'Practice missions')
+      : page.view === 'practice'
+        ? page.sandbox === 'sandbox'
+          ? 'Cluster Sandbox'
+          : page.sandbox === 'cluster-onboarding'
+            ? 'Practice · Cluster Onboarding'
+            : page.mission
+              ? `Practice · Mission ${page.mission}`
+              : 'Practice missions'
       : page.view === 'weeks' ? (weeks.find(w => w.id === page.week)?.title ?? 'Weekly workshops')
       : page.view === 'resources' ? resourcePageTitle(page.detail)
       : getEntry(page.id)!.title

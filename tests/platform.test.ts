@@ -76,6 +76,10 @@ test('search distinguishes the stdout walkthrough, the simulation and the refere
   const routes = searchDestinations('streams').map(item => item.route)
   for (const route of ['#lesson/streams', '#practice/3', '#atlas/concept/standard-streams']) assert.ok(routes.includes(route), route)
   assert.ok(searchDestinations('week git').some(item => item.route === '#weeks/asc01'))
+  assert.ok(searchDestinations('curriculum stage').some(item => item.route === '#weeks/asc27-first-principles'))
+  const cacheRoutes = searchDestinations('cache ijk').map(item => item.route)
+  assert.ok(cacheRoutes.includes('#lesson/cache-lines'))
+  assert.ok(cacheRoutes.includes('#atlas/concept/cache-locality'))
   assert.ok(!searchDestinations('').some(item => item.route.includes('planned')))
 })
 
@@ -124,6 +128,7 @@ test('both workshop details link to distinct Zoom recordings and keep their exer
 
   const curriculum = renderResourcePage(getResourcePage('asc27-first-principles')!)
   assert.match(curriculum, /Related MPI exercises \(PDF\)/)
+  assert.match(curriculum, /href="#weeks\/asc27-first-principles"[^>]*>Follow in Weeks/)
   const replay = /href="(https:\/\/hkust\.zoom\.us\/rec\/share\/[A-Za-z0-9._-]+)" target="_blank" rel="noopener noreferrer" aria-label="Recording \(Zoom\):/
   const weekReplay = week.match(replay)
   const curriculumReplay = curriculum.match(replay)

@@ -18,7 +18,8 @@ interface InstanceMetadata {
   startedAt: string
 }
 
-type JourneyName = 'all' | 'modes' | 'search' | 'stage' | 'practice' | 'layout'
+type JourneyName = 'all' | 'modes' | 'resources' | 'search' | 'stage' | 'practice' | 'layout'
+const VALID_JOURNEYS: readonly JourneyName[] = ['all', 'modes', 'resources', 'search', 'stage', 'practice', 'layout']
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..')
 
@@ -602,7 +603,12 @@ async function withHeadlessPage<T>(scratchDir: string, fn: (cdp: CdpSession) => 
   }
 }
 
-async function cmdDrive(runId: string, evidenceDir: string, journey: JourneyName): Promise<void> {
+async function cmdDrive(
+  runId: string,
+  evidenceDir: string,
+  journey: JourneyName,
+  routeFilter?: readonly string[],
+): Promise<void> {
   const meta = await runDoctorCheck(runId)
   const resolvedScratch = fs.realpathSync(meta.scratchDir)
   const resolvedEvidenceReal = resolveEffectiveRealPath(evidenceDir)
@@ -651,9 +657,16 @@ async function cmdDrive(runId: string, evidenceDir: string, journey: JourneyName
 
     if (journey === 'all' || journey === 'modes') {
       const modeLog: Array<{ mode: string; hash: string; heading: string; ariaCurrent: boolean }> = []
-      for (const mode of ['learn', 'practice', 'weeks', 'resources', 'atlas'] as const) {
+      for (const { mode, expectedHash } of [
+        { mode: 'learn', expectedHash: '#learn' },
+        { mode: 'practice', expectedHash: '#practice' },
+        { mode: 'weeks', expectedHash: '#weeks' },
+        { mode: 'resources', expectedHash: '#resources' },
+        { mode: 'sandbox', expectedHash: '#practice/sandbox' },
+        { mode: 'atlas', expectedHash: '#atlas' },
+      ] as const) {
         await cdp.evalJson(`document.querySelector('.top-modes [data-mode="${mode}"]').click()`)
-        await cdp.waitFor(`location.hash === '#${mode}' && document.querySelector('.top-modes [data-mode="${mode}"]')?.getAttribute('aria-current') === 'location'`)
+        await cdp.waitFor(`location.hash === '${expectedHash}' && document.querySelector('.top-modes [data-mode="${mode}"]')?.getAttribute('aria-current') === 'location'`)
         if (mode !== 'atlas') {
           await cdp.waitFor(`!document.getElementById('platform-view').hidden && document.getElementById('platform-view').textContent !== 'Loading…'`)
         }
@@ -698,7 +711,9 @@ async function cmdDrive(runId: string, evidenceDir: string, journey: JourneyName
       await cdp.waitFor(`location.hash === '#cluster'`)
 
       checks.modesAndExplore = { modeLog, a30Changed, a30Reset, returnedTo: '#cluster' }
+    }
 
+    if (journey === 'all' || journey === 'modes' || journey === 'resources') {
       await cdp.evalJson(`document.querySelector('.top-modes [data-mode="weeks"]').click()`)
       await cdp.waitFor(`document.querySelector('#platform-view [data-route="#weeks/asc01"]')`)
       await cdp.evalJson(`document.querySelector('#platform-view [data-route="#weeks/asc01"]').click()`)
@@ -892,19 +907,26 @@ async function cmdDrive(runId: string, evidenceDir: string, journey: JourneyName
 
     if (journey === 'all' || journey === 'layout') {
       const widths = [320, 390, 768, 1152, 1440] as const
-      const routes = ['#atlas', '#a30', '#lesson/host-to-gpu', '#practice/1', '#resources', '#resources/asc01', '#resources/archer2'] as const
+      const defaultRoutes = ['#atlas', '#a30', '#lesson/host-to-gpu', '#practice/1', '#resources', '#resources/asc01', '#resources/archer2'] as const
+      const routes: readonly string[] = routeFilter && routeFilter.length > 0 ? routeFilter : defaultRoutes
       const layoutMatrix: Array<{ route: string; width: number; scrollWidth: number; innerWidth: number; overflowPx: number }> = []
 
       for (const route of routes) {
         await cdp.send('Page.navigate', { url: `${meta.url}/${route}` })
         if (route.startsWith('#lesson/')) {
           await cdp.waitFor(`document.querySelector('.stage-workbench') !== null`)
+        } else if (route === '#practice/sandbox' || route === '#practice/cluster-onboarding') {
+          await cdp.waitFor(`document.querySelector('.sb-workbench') !== null`)
         } else if (route.startsWith('#practice/')) {
-          await cdp.waitFor(`document.querySelector('.terminal-form') !== null`)
+          await cdp.waitFor(`document.querySelector('.terminal-form, [data-verdict-choice], [data-unlock-now]') !== null`)
         } else if (route === '#resources') {
           await cdp.waitFor(`document.getElementById('resource-search') !== null`)
         } else if (route.startsWith('#resources/')) {
-          await cdp.waitFor(`document.querySelector('#platform-view .resource-row')`)
+          await cdp.waitFor(`document.querySelector('#platform-view .resource-row') !== null`)
+        } else if (route === '#a30' || route.startsWith('#a30/')) {
+          await cdp.waitFor(`!document.getElementById('node-view').hidden`)
+        } else if (route === '#cluster' || route.startsWith('#cluster/')) {
+          await cdp.waitFor(`!document.getElementById('workbench').hidden`)
         } else {
           await cdp.waitFor(`document.getElementById('page-title')?.textContent?.length > 0`)
         }
@@ -930,6 +952,9 @@ async function cmdDrive(runId: string, evidenceDir: string, journey: JourneyName
           }
           if (route === '#lesson/host-to-gpu' && (width === 390 || width === 1440)) {
             await cdp.screenshot(recordArtifact(`05-layout-stage-${width}w.png`))
+          } else if (routeFilter && route.startsWith('#lesson/') && (width === 390 || width === 1440)) {
+            const slug = route.slice(1).replace(/[^a-zA-Z0-9_-]+/g, '-')
+            await cdp.screenshot(recordArtifact(`05-layout-${slug}-${width}w.png`))
           }
           if (route === '#resources' && (width === 390 || width === 1440)) {
             await cdp.screenshot(recordArtifact(`06-resources-archive-${width}w.png`))
@@ -953,6 +978,7 @@ async function main(): Promise<void> {
       port: { type: 'string' },
       'evidence-dir': { type: 'string' },
       journey: { type: 'string' },
+      route: { type: 'string', multiple: true },
     },
   })
 
@@ -974,10 +1000,24 @@ async function main(): Promise<void> {
       throw new Error('Missing required --evidence-dir <dir> (must be outside /tmp/hub-verify-<run-id>)')
     }
     const journey = (values.journey ?? 'all') as JourneyName
-    if (!['all', 'modes', 'search', 'stage', 'practice', 'layout'].includes(journey)) {
-      throw new Error(`Unknown --journey '${journey}'`)
+    if (!VALID_JOURNEYS.includes(journey)) {
+      throw new Error(`Unknown --journey '${journey}'. Valid: ${VALID_JOURNEYS.join(', ')}`)
     }
-    await cmdDrive(runId, evidenceDir, journey)
+    const rawRoutes = (values.route ?? [])
+      .flatMap(entry => entry.split(','))
+      .map(entry => entry.trim())
+      .filter(Boolean)
+    if (rawRoutes.length > 0 && journey !== 'layout') {
+      throw new Error(`--route can only be used with --journey layout (got --journey ${journey})`)
+    }
+    const routeFilter = rawRoutes.map(entry => {
+      const normalized = entry.startsWith('#') ? entry : `#${entry}`
+      if (!/^#[a-zA-Z0-9/_-]+$/.test(normalized)) {
+        throw new Error(`Invalid --route '${entry}'. Expected a hash route such as '#resources' or '#lesson/streams'.`)
+      }
+      return normalized
+    })
+    await cmdDrive(runId, evidenceDir, journey, routeFilter.length > 0 ? routeFilter : undefined)
     return
   }
   if (sub === 'cleanup') {
@@ -990,10 +1030,11 @@ async function main(): Promise<void> {
       'Usage: node .agents/skills/verify-hub-app/scripts/control-hub.ts <command> [options]',
       '',
       'Commands:',
-      '  launch  --run-id <id> [--port <port>]                      Start isolated Vite dev server',
-      '  doctor  --run-id <id>                                      Verify PID ownership & HTTP readiness',
-      '  drive   --run-id <id> --evidence-dir <dir> [--journey ...] Drive headless Chromium via CDP & save proof',
-      '  cleanup --run-id <id>                                      Stop owned Vite PID & delete scratch state',
+      '  launch  --run-id <id> [--port <port>]                                  Start isolated Vite dev server',
+      '  doctor  --run-id <id>                                                  Verify PID ownership & HTTP readiness',
+      '  drive   --run-id <id> --evidence-dir <dir> [--journey <name>]          Drive headless Chromium via CDP & save proof',
+      '          [--route <#hash>]                                              Optional route filter for --journey layout',
+      '  cleanup --run-id <id>                                                  Stop owned Vite PID & delete scratch state',
       '',
     ].join('\n'),
   )

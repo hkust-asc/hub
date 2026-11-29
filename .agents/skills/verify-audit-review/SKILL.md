@@ -5,7 +5,14 @@ description: Verify HPC4 Hub Practice Mission 06 command audit when changing pro
 
 # Mission 06 audit
 
-From the repository root run `bash formal/check.sh Audit`, then `npm test`. The formal command bootstraps checksum-pinned TLC 1.7.4 and Zulu JRE 21.0.8 on Linux x86_64 into `${XDG_CACHE_HOME:-$HOME/.cache}/hub-formal` (Bash, `curl`, `tar`, and `sha256sum`; first run needs network). Read every TLA+ result with the pstack `/statechart` skill. Use `formal/Audit/Audit.tla`, `Audit.cfg`, and `view.mjs`; compare the overview and close-ups in `charts.md`.
+For TypeScript audit/verdict/completion changes, run from the repository root:
+
+```sh
+bash formal/check.sh Audit
+node --test tests/practice-game.test.ts tests/practice-replay.test.ts
+```
+
+`formal/check.sh` bootstraps checksum-pinned TLC 1.7.4 and Zulu JRE 21.0.8 on Linux x86_64 into `${XDG_CACHE_HOME:-$HOME/.cache}/hub-formal` (Bash, `curl`, `tar`, and `sha256sum`; first run needs network). Do **not** read `formal/Audit/{Audit.tla,Audit.cfg,view.mjs,charts.md}` on routine TypeScript changes unless TLC fails or modeled transitions changed.
 
 ## Code and step boundaries
 
@@ -20,6 +27,6 @@ Sync commit: `2b0c6c8c493a3fc1cc4fc2411d0c2d1edf099dbf`.
 
 Three fixed proposals, two valid choices, at most three accepted decisions (`4` distinct states). The machine starts unlocked; no arbitrary terminal commands, invalid verdict strings, DOM rendering, persisted-storage tampering, or earlier missions are modeled. Verdicts are pedagogical fixtures, not a proof of safety for real cluster commands. `tests/practice-game.test.ts` rewrites proposal commands to side-effecting `echo dispatched >> review` strings to prove `Game.decide` never executes proposal text, and `tests/practice-replay.test.ts` reaches Mission 06 via full progression, tests wrong and right choices, and confirms VFS files remain untouched.
 
-## Prove and maintain
+## Spec-only maintenance (`.tla` edits only)
 
-`bash formal/check.sh Audit advance` must violate `CorrectDecisionsInOrder`; `bash formal/check.sh Audit execute` must violate `ProposalsNeverDispatched`. Restore with `bash formal/check.sh Audit`. Replay exact choices in `Game.decide`; inspect `game.proposalIndex` and confirm `game.shell` never executes proposal strings. If observations differ from a shortened trace, inspect the chart's label projection and the verdict table in `src/practice/engine/levels/level6.ts` before deciding which layer is wrong. Report real findings without changing the property. Use `/maintain-formal-verification-skill` and advance the sync commit only after confirming the transition table, tests, and charts match.
+Run `bash formal/check.sh Audit advance` (`CorrectDecisionsInOrder`) and `bash formal/check.sh Audit execute` (`ProposalsNeverDispatched`) **only when editing `formal/Audit/`**, then restore with `bash formal/check.sh Audit`. Replay any counterexample in `Game.decide`; inspect `game.proposalIndex` and confirm `game.shell` never executes proposal strings. Report real findings without weakening the property. Regenerate `charts.md` and advance the sync commit only when modeled states or transitions change.

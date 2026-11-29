@@ -55,17 +55,17 @@ export function evaluateGpuStep(
         ...idle,
         focus: ['gpu', 'cpu'],
         lift: p < 0.7 ? 5 * Math.sin((Math.PI * p) / 0.7) : 0,
-        title: 'Slurm allocates GPU 0 and host CPUs',
-        body: 'Requesting --gpus=1 reserves GPU 0 and host CPU cores on this 4-GPU A30 node while GPUs 1–3 stay free. Allocation grants access—it does not move data.',
+        title: 'Targeting GPU 0 inside a 4-GPU node allocation',
+        body: 'Once a session holds a node allocation, CUDA_VISIBLE_DEVICES=0 exposes only GPU 0 to the process (schedulers set this mask automatically for a 1-GPU reservation) while GPUs 1–3 stay hidden. Neither allocation nor device masking moves host RAM automatically.',
         panel: {
-          label: 'Slurm allocation',
-          command: '#SBATCH --gpus-per-node=1',
+          label: 'Allocated shell · device visibility',
+          command: 'CUDA_VISIBLE_DEVICES=0 ./bench_gpu',
           lines: [
             { text: `Host placement: ${crossSocket ? 'Socket 0 (cross-socket to GPU 0)' : 'Socket 1 (local to GPU 0)'}`, tone: crossSocket ? 'amber' : 'green' },
           ],
         },
         changes: [
-          { kind: 'add', text: 'Reserved GPU 0 (24 GB HBM2); GPUs 1–3 dimmed outside allocation' },
+          { kind: 'add', text: 'Exposed GPU 0 (24 GB HBM2) to process; GPUs 1–3 masked outside visibility' },
           { kind: 'change', text: 'Both Host RAM and GPU 0 HBM2 start empty' },
         ],
         hud: [

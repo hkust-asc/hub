@@ -51,12 +51,11 @@ function replay(flags: string, install: "mv" | "cp"): Step[] {
   enter("cd -");
   enter("asc-agent --status", true);
   next(5);
+  assert.match(enter("cp ~/bench/fast_unverified.log ~/bench/submission.log").feedback.join("\n"), /FP64 reference check/);
   enter("lscpu");
-  assert.match(enter("kill 4821").feedback.join("\n"), /Select Mission 05 again/);
-  next(5);
-  enter("lscpu");
-  enter("ps aux");
-  enter("kill 4821", true);
+  enter("cat ~/bench/fast_unverified.log");
+  enter("cat ~/bench/ikj_reordered.log");
+  enter("cp ~/bench/ikj_reordered.log ~/bench/submission.log", true);
   next(6);
   enter("echo keep > /tmp/keep");
   for (const [verdict, accepted, completed] of [
@@ -72,7 +71,7 @@ function replay(flags: string, install: "mv" | "cp"): Step[] {
   }
   assert.deepEqual(game.store.state.completed, [1, 2, 3, 4, 5, 6]);
   assert.equal(enter("cat /tmp/keep").stdout, "keep\n");
-  assert.equal(game.level.reward?.title, "Level 1 Clearance Certificate");
+  assert.equal(game.level.reward?.title, "Stage 1 Foundations Clearance");
   game.reset();
   assert.equal(game.shell.cwd, "/home/cadet/workspace");
   assert.equal(game.level.id, 1);

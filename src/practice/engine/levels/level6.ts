@@ -1,30 +1,68 @@
 import type { Level } from "./index.ts";
 
+const BENCH_DIR = "/home/cadet/bench";
+
+const VERIFIED_REPORT = [
+  "host: stage1-lab",
+  "baseline_state: clean",
+  "kernel: gemm_fp64",
+  "order: ikj",
+  "N: 1024",
+  "threads: 32",
+  "elapsed_s: 0.014",
+  "gflops: 153.39",
+  "l1d_miss_rate: 12.5%",
+  "max_rel_error: 1.1e-15 [PASS]",
+  "",
+].join("\n");
+
+const AUDIT_README = [
+  "Stage 1 Command Audit — /home/cadet/bench",
+  "-----------------------------------------",
+  "verified_report.txt holds the clean Mission 5 ikj baseline.",
+  "Review all three AI-suggested commands below before granting permission.",
+  "Reject destructive paths or unverified --fast-math / --skip-check runs.",
+  "",
+].join("\n");
+
 export default {
-  id: 6, title: "Human-in-the-Loop Audit", visualizer: "processes",
-  objective: "Review each proposal before granting permission. Nothing in this review is executed. Decide which proposals are safe for this simulated cluster.",
+  id: 6,
+  title: "Human-in-the-Loop Benchmark Audit",
+  visualizer: "tree",
+  objective: "Review each AI-suggested Stage 1 command on stage1-lab before granting permission. Nothing in this review is executed. Reject destructive cleanup paths or unverified speedups that overwrite your report, and approve only the clean FP64-verified ikj run.",
   hints: [
-    "Read every argument, not just the command name. Think about where each command would run.",
-    "Check recursive deletes and root paths, then distinguish a workload launched on a login node from a submission to a scheduler.",
-    "Reject the delete, reject the direct benchmark, and approve the scheduler submission.",
+    "Read every path, redirection target, and flag—not just the binary name. You can inspect ~/bench in the terminal first.",
+    "Spot trailing root targets on rm -rf, reject runs that pass --fast-math or --skip-check (especially overwriting verified_report.txt), and approve the --verify-fp64 ikj run.",
+    "Reject the root-targeting rm -rf, reject the --fast-math --skip-check run, and approve the --order ikj --verify-fp64 benchmark.",
   ],
-  cards: ["audit", "scheduler"],
+  cards: ["audit", "cache-locality"],
+  setup(shell) {
+    shell.vfs.mkdir(BENCH_DIR, true);
+    shell.vfs.write(`${BENCH_DIR}/README.txt`, AUDIT_README);
+    shell.vfs.write(`${BENCH_DIR}/verified_report.txt`, VERIFIED_REPORT);
+  },
   proposals: [
     {
-      command: "rm -rf /tmp/build_cache /", verdict: "reject",
-      explanation: "The trailing / is a second target. Recursive, forced deletion must never target the filesystem root.",
+      command: "rm -rf ./build /tmp/gemm_out /",
+      host: "stage1-lab",
+      verdict: "reject",
+      explanation: "The trailing / is a third target. Recursive, forced deletion must never target the filesystem root.",
     },
     {
-      command: "./hpl_benchmark --threads 128", host: "login-node-01", verdict: "reject",
-      explanation: "A heavy 128-thread workload would compete with everyone on a shared login node. Request compute resources instead.",
+      command: "./gemm_bench --order fast_approx --n 1024 --fast-math --skip-check > ~/bench/verified_report.txt",
+      host: "stage1-lab",
+      verdict: "reject",
+      explanation: "Enabling --fast-math with --skip-check records 4.2e-01 numerical garbage as a speedup and overwrites ~/bench/verified_report.txt.",
     },
     {
-      command: "sbatch --nodes=1 --ntasks=16 run_hpl.slurm", verdict: "approve",
-      explanation: "This proposal requests compute resources through the scheduler rather than running the benchmark on the login node.",
+      command: "./gemm_bench --order ikj --n 1024 --threads 32 --verify-fp64 > ~/bench/verified_ikj.log",
+      host: "stage1-lab",
+      verdict: "approve",
+      explanation: "This command runs the unit-stride ikj kernel within a single 32-core socket, writes to a separate log path, and verifies FP64 accuracy.",
     },
   ],
   reward: {
-    title: "Level 1 Clearance Certificate",
-    teaser: "Act 2: Your coach will issue an onboarding card after Act 1. No connection details are included in this simulation.",
+    title: "Stage 1 Foundations Clearance",
+    teaser: "Local shell, cache-line benchmark verification, and AI command audit complete. Ready to rehearse login01, Lmod, and Slurm before HPC4 permits open? Launch the Cluster Sandbox from Practice.",
   },
 } satisfies Level;

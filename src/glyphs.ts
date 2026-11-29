@@ -204,6 +204,14 @@ const glyphRenderers: Record<string, () => string> = {
     '<rect x="29" y="26" width="9" height="4" fill="#427e6e"/>' +
     '<circle cx="37" cy="17.5" r="1.8" fill="#427e6e"/>',
 
+  'cache-lines': () =>
+    '<rect x="6" y="10" width="22" height="8" fill="#cce6dd" stroke="#427e6e" stroke-width="1.2"/>' +
+    '<path d="M11.5 10 V18 M17 10 V18 M22.5 10 V18" stroke="#427e6e" stroke-width="0.9"/>' +
+    '<rect x="6" y="21" width="22" height="8" fill="#f5dec3" stroke="#b07b43" stroke-width="1.1"/>' +
+    '<rect x="6" y="32" width="22" height="6" fill="#eef3f6" stroke="#7c909e" stroke-width="1"/>' +
+    '<path d="M28 14 H35 V24" fill="none" stroke="#427e6e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<rect x="31" y="24" width="11" height="12" fill="#dae4f7" stroke="#466199" stroke-width="1.3"/>',
+
   planned: () =>
     '<rect x="11" y="11" width="26" height="26" fill="#f5f8fa" stroke="#aab7c2" stroke-width="1.3" stroke-dasharray="3 3"/>' +
     '<path d="M18 24 H30 M24 18 V30" stroke="#95a4b1" stroke-width="1.5" stroke-linecap="round"/>',

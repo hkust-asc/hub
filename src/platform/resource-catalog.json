@@ -11,6 +11,7 @@
   "workshops": [
     {
       "id": "asc27-first-principles",
+      "weekId": "asc27-first-principles",
       "date": "2026-11-25",
       "title": "ASC01: ASC27 First-Principles Curriculum",
       "source": "HKUST ASC",

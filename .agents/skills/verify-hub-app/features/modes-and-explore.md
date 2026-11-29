@@ -13,7 +13,7 @@ Modes, Atlas & Explore cutaways let a learner move across the four top-level hub
 ## How to get to it (user POV)
 
 - Choose `Learn`, `Practice`, `Weeks`, or `Atlas` in the top navigation bar (or inside the mobile navigation drawer via `#menu-button` below `900px`).
-- Choose `Resources` for the public directory, or **Workshop materials** in the Week 01 brief for its matching materials.
+- Choose `Resources` for the public directory, or **Workshop materials** in a workshop brief (`#weeks/asc01`, `#weeks/asc27-first-principles`) for its matching materials.
 - Choose `Concept Atlas`, any domain under `HPC4 System` / `Workflow & Code`, or `Cluster schematic` / `A30 node cutaway` under `Direct Scenes` in the left sidebar.
 - Activate `Open anatomy` inside the `#cluster` inspector when `A30 compute nodes` is selected.
 - Choose `#think-back` in the workspace header to return to the prior route or owning domain hub.
@@ -30,7 +30,7 @@ Preconditions:
 - **Open Cluster and A30 cutaway.** Click `[data-browse-scene="cluster"]` (`#cluster`), then `[data-browse-scene="a30"]` (`#a30`). `#workbench` and `#node-view` become visible with `#subject-picker` set to `gpu`.
 - **Exercise A30 view tools and reset.** Click `#explode-button` and `#remote-button`; confirm both report `aria-pressed="true"` and `01-a30-cutaway-exploded.png` is saved. Click `#reset-button`; confirm `exploded` returns to `false` and `#local-button` returns to `aria-pressed="true"` while keeping `#a30` selected.
 - **Unwind with Think Back.** Click `#think-back`; confirm `location.hash` returns to `#cluster` without a self-loop.
-- **Look up workshop materials.** Open Week 01, click **Workshop materials**, then **Follow in Weeks**. The route changes to `#resources/asc01`, then back to `#weeks/asc01`. In the directory search for `26 July 2023 sbatch` and select **Recordings**: only the ARCHER2 title appears. Open it to see all three courses and the Slurm PDF. **Back to directory** preserves the search; **Clear filters** restores the setup guide. The `modes` journey records `checks.resources`; `layout` checks the directory and both kinds of detail page.
+- **Look up workshop materials.** Open Week 01, click **Workshop materials**, then **Follow in Weeks**. The route changes to `#resources/asc01`, then back to `#weeks/asc01`. In the directory search for `26 July 2023 sbatch` and select **Recordings**: only the ARCHER2 title appears. Open it to see all three courses and the Slurm PDF. **Back to directory** preserves the search; **Clear filters** restores the setup guide. Run `--journey resources` for Resources-only edits (or `--journey modes`, which includes `checks.resources`); `layout` (or `layout --route "#resources,#resources/asc01"`) checks responsive bounds.
 
 ## Gotchas
 

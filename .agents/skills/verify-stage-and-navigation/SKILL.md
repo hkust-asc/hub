@@ -1,20 +1,30 @@
 ---
 name: verify-stage-and-navigation
-description: Verify HPC4 Hub stage scenario playback, Inspect/reduced-motion invariants, async lesson cancellation, Think Back trail pruning, overlay Escape precedence, and the canonical route/link graph when changing src/stage/{runner,player}.ts, src/catalog.ts, src/main.ts, or src/platform/{links,codex,curriculum,search,views}.ts.
+description: Verify HPC4 Hub stage playback, Inspect/reduced-motion invariants, async lesson cancellation, Think Back trail pruning, overlay Escape precedence, or route-graph transitions when changing modeled state logic in src/stage/{runner,player}.ts, src/catalog.ts, src/main.ts, or src/platform/{links,search}.ts (not static copy or catalog text).
 ---
 
 # Stage runner, navigation, and route link graph
 
-From the repository root run:
+Run only the checks matching the layer you touched:
 
-```sh
-bash formal/check.sh StageRunner
-bash formal/check.sh Navigation
-node scripts/check-state-machines.ts
-npm test
-```
+- **Link/catalog/route graph changes** (`src/catalog.ts`, `src/platform/{links,search}.ts`):
+  ```sh
+  node --test tests/link-graph.test.ts tests/platform.test.ts
+  node scripts/check-state-machines.ts
+  ```
+- **StageRunner transition changes** (`src/stage/{runner,player}.ts`):
+  ```sh
+  bash formal/check.sh StageRunner
+  node --test tests/model.test.ts
+  ```
+- **Navigation / async mount / trail / Escape precedence changes** (`src/main.ts`, `src/catalog.ts`, `src/stage/player.ts`):
+  ```sh
+  bash formal/check.sh Navigation
+  node scripts/check-state-machines.ts
+  node --test tests/link-graph.test.ts tests/model.test.ts
+  ```
 
-`formal/check.sh` bootstraps checksum-pinned TLC 1.7.4 and Zulu JRE 21.0.8 on Linux x86_64 into `${XDG_CACHE_HOME:-$HOME/.cache}/hub-formal` (requires Bash, `curl`, `tar`, and `sha256sum`; first run needs network). Read every TLA+ result with the pstack `/statechart` skill. Inspect `formal/StageRunner/{StageRunner.tla,StageRunner.cfg,view.mjs,charts.md}` and `formal/Navigation/{Navigation.tla,Navigation.cfg,view.mjs,charts.md}`, and run `node scripts/check-state-machines.ts --mermaid` to inspect the full route topology chart.
+`formal/check.sh` bootstraps checksum-pinned TLC 1.7.4 and Zulu JRE 21.0.8 on Linux x86_64 into `${XDG_CACHE_HOME:-$HOME/.cache}/hub-formal` (requires Bash, `curl`, `tar`, and `sha256sum`; first run needs network). Do **not** read `formal/*/{*.tla,*.cfg,view.mjs,charts.md}` or run `--mermaid` on routine TypeScript changes unless a check fails or modeled transitions changed.
 
 ## Code and step boundaries
 
@@ -46,9 +56,9 @@ Bounds and scope: 3 steps (`0..2`), discrete beat `{0, 1, 2}`, discrete dwell `{
 
 Bounds and scope: 5 representative routes (`atlas`, `a30_gpu`, `a30_mem`, `lesson_gpu`, `lesson_ssh`), bounded trail slice, active vs. superseded async scenario imports, and 4 overlay/stage focus layers (`350` distinct reachable states). Full 100-node route/link graph enumeration, 12-item trail cap, legacy URL normalization, and bidirectional cross-links (`lesson <-> concept`, `mission <-> concept`, `lesson <-> mission`, `week <-> *`) are checked exhaustively by `scripts/check-state-machines.ts` and `tests/link-graph.test.ts`.
 
-## Prove and maintain
+## Spec-only maintenance (`.tla` edits only)
 
-Run the six negative-control variants and verify each fails its target invariant (never a syntax or JVM error):
+Run negative-control variants **only when editing `formal/StageRunner/` or `formal/Navigation/` specs** (never on routine TypeScript edits), and verify each fails its target invariant rather than a syntax or JVM error:
 
 ```sh
 bash formal/check.sh StageRunner inspect_clobber   # violates InspectPreservesContext
@@ -59,4 +69,4 @@ bash formal/check.sh Navigation trail_loop         # violates BackNeverSelfLoops
 bash formal/check.sh Navigation escape_leak        # violates OverlayEscapeIsolation
 ```
 
-Rerun `bash formal/check.sh StageRunner`, `bash formal/check.sh Navigation`, and `node scripts/check-state-machines.ts` afterwards to confirm the baseline passes. When investigating a counterexample, replay the shortest step sequence directly against `reduceRunnerState` (`tests/model.test.ts`) or `pushTrail`/`pruneTrailForDestination`/`parseRoute` (`tests/link-graph.test.ts`) before concluding whether the code or model projection diverged. Never weaken an invariant to silence a real counterexample. Use `/maintain-formal-verification-skill` after intentional behavior changes and advance the sync commit only once code, TLA+ specs, `charts.md`, and tests agree.
+Rerun `bash formal/check.sh StageRunner`, `bash formal/check.sh Navigation`, and `node scripts/check-state-machines.ts` afterwards to confirm the baseline passes. When investigating a counterexample, replay the shortest step sequence directly against `reduceRunnerState` (`tests/model.test.ts`) or `pushTrail`/`pruneTrailForDestination`/`parseRoute` (`tests/link-graph.test.ts`) before concluding whether the code or model projection diverged. Never weaken an invariant to silence a real counterexample. Regenerate `charts.md` and advance the sync commit only when modeled states or transitions change.

@@ -20,6 +20,7 @@ import {
   trailSnapshotForCurrent,
 } from '../src/catalog.ts'
 import type { CategoryId, EntryDef, LessonId, ParsedRoute, TrailItem } from '../src/catalog.ts'
+import { cacheSteps } from '../src/cache-lines/story.ts'
 import { jobSteps } from '../src/first-job/story.ts'
 import { gpuSteps } from '../src/host-to-gpu/story.ts'
 import { fsSteps } from '../src/linux-fs/story.ts'
@@ -32,6 +33,10 @@ import { conceptsForLesson, entryLink, lessonLinks } from '../src/platform/links
 import { getResourcePage, resourceCollections, resourcePages, resourcesRoute, workshopResources } from '../src/platform/resource-catalog.ts'
 import { renderResourcePage, renderResourceResults, renderWorkshopMaterialsLink } from '../src/platform/resources.ts'
 import { searchDestinations } from '../src/platform/search.ts'
+import {
+  CLUSTER_ONBOARDING_CARDS,
+  clusterOnboardingMission,
+} from '../src/practice/cluster-onboarding-mission.ts'
 import { levels } from '../src/practice/engine/levels/index.ts'
 import { sshSteps } from '../src/ssh-tmux/story.ts'
 import { streamSteps } from '../src/streams/story.ts'
@@ -69,8 +74,8 @@ export const STATE_MACHINES: readonly StateMachineSpec[] = [
     ],
     states: [
       'learn (#learn)',
-      'practice-index (#practice) & practice-mission (#practice/1..6)',
-      'weeks-index (#weeks) & week-detail (#weeks/asc01)',
+      'practice-index (#practice), practice-mission (#practice/1..6) & cluster-sandbox (#practice/sandbox, #practice/cluster-onboarding)',
+      'weeks-index (#weeks) & week-detail (#weeks/<id>)',
       'resource-directory (#resources) & workshop/collection details (#resources/<id>)',
       'atlas-all (#atlas) & atlas-domains (#atlas/domains)',
       'domain-hub (#atlas/<category>)',
@@ -245,6 +250,7 @@ export const LESSON_STEP_COUNTS: Readonly<Record<LessonId, number>> = {
   'linux-fs': fsSteps.length,
   'first-job': jobSteps.length,
   'module-load': moduleSteps.length,
+  'cache-lines': cacheSteps.length,
 }
 
 export type RouteNodeKind =
@@ -313,6 +319,7 @@ export function canonicalizeParsedRoute(parsed: ParsedRoute, sceneState: AppStat
     case 'learn':
       return '#learn'
     case 'practice':
+      if (parsed.sandbox) return `#practice/${parsed.sandbox}`
       return parsed.mission ? `#practice/${parsed.mission}` : '#practice'
     case 'weeks':
       return parsed.week ? `#weeks/${parsed.week}` : '#weeks'
@@ -361,6 +368,9 @@ function isStrictValidHash(rawHash: string): { valid: boolean; reason?: string; 
   if (head === 'learn' && segments.length === 1) {
     return { valid: true, canonical: '#learn' }
   }
+  if (head === 'sandbox' && segments.length === 1) {
+    return { valid: true, canonical: '#practice/sandbox' }
+  }
   if (head === 'resources') {
     if (segments.length === 1) return { valid: true, canonical: resourcesRoute() }
     const page = segments.length === 2 && tail ? getResourcePage(tail) : undefined
@@ -369,6 +379,9 @@ function isStrictValidHash(rawHash: string): { valid: boolean; reason?: string; 
   }
   if (head === 'practice') {
     if (segments.length === 1) return { valid: true, canonical: '#practice' }
+    if (segments.length === 2 && (tail === 'sandbox' || tail === 'cluster-onboarding')) {
+      return { valid: true, canonical: `#practice/${tail}` }
+    }
     if (segments.length === 2 && Object.hasOwn(missionLessons, tail!)) {
       return { valid: true, canonical: `#practice/${Number(tail)}` }
     }
@@ -456,10 +469,12 @@ export function buildLinkGraph(): LinkGraph {
     addNode(`#atlas/${cat.id}`, 'domain-hub', cat.name)
   }
 
-  // 3. Practice missions
+  // 3. Practice missions & cluster sandbox routes
   for (const level of levels) {
     addNode(`#practice/${level.id}`, 'mission', `Mission ${level.id}: ${level.title}`)
   }
+  addNode('#practice/cluster-onboarding', 'mission', clusterOnboardingMission.title)
+  addNode('#practice/sandbox', 'mission', 'Cluster Sandbox')
 
   // 4. Workshop weeks
   for (const week of weeks) {
@@ -504,9 +519,10 @@ export function buildLinkGraph(): LinkGraph {
     edges.push({ from, to, source, kind })
   }
 
-  // Mode-level navigation shell from top-level roots
-  for (const root of TOP_LEVEL_ROOTS) {
-    for (const targetRoot of TOP_LEVEL_ROOTS) {
+  // Mode-level navigation shell from top-level roots + Sandbox topbar button
+  const topbarDestinations = [...TOP_LEVEL_ROOTS, '#practice/sandbox'] as const
+  for (const root of topbarDestinations) {
+    for (const targetRoot of topbarDestinations) {
       if (root !== targetRoot) addEdge(root, targetRoot, 'src/layout.ts:top-modes', 'navigation')
     }
   }
@@ -572,6 +588,22 @@ export function buildLinkGraph(): LinkGraph {
     const nextRoute = levels.some(item => item.id === level.id + 1) ? `#practice/${level.id + 1}` : '#practice'
     addEdge(missionRoute, nextRoute, `src/practice/workstation.ts:next(${level.id})`, 'content')
   }
+  addEdge('#practice', '#practice/cluster-onboarding', 'src/practice/workstation.ts:sandbox-onboarding', 'content')
+  addEdge('#practice', '#practice/sandbox', 'src/practice/workstation.ts:cluster-sandbox', 'content')
+  addEdge('#practice', '#lesson/first-job', 'src/practice/workstation.ts:sandbox-group-lesson', 'content')
+  addEdge('#practice/cluster-onboarding', '#practice/sandbox', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
+  addEdge('#practice/cluster-onboarding', '#lesson/first-job', 'src/practice/cluster-sandbox.ts:lesson(first-job)', 'content')
+  addEdge('#practice/cluster-onboarding', '#lesson/module-load', 'src/practice/cluster-sandbox.ts:lesson(module-load)', 'content')
+  for (const awardKey of CLUSTER_ONBOARDING_CARDS) {
+    const conceptId = conceptForAward(awardKey)
+    for (const href of extractHtmlRoutes(entryLink(conceptId))) {
+      addEdge('#practice/cluster-onboarding', href, `src/practice/cluster-sandbox.ts:card(${awardKey})`, 'content')
+    }
+  }
+  addEdge('#practice/sandbox', '#practice/cluster-onboarding', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
+  addEdge('#practice/sandbox', '#lesson/first-job', 'src/practice/cluster-sandbox.ts:lesson(first-job)', 'content')
+  addEdge('#practice/sandbox', '#lesson/module-load', 'src/practice/cluster-sandbox.ts:lesson(module-load)', 'content')
+  addEdge('#practice/sandbox', '#cluster', 'src/practice/cluster-sandbox.ts:cluster-map', 'content')
 
   // Weeks index (#weeks) & week detail (#weeks/<id>)
   for (const week of weeks) {
@@ -627,6 +659,10 @@ export function buildLinkGraph(): LinkGraph {
       if (level.cards.some(key => conceptForAward(key) === entry.id)) {
         addEdge(conceptRoute, `#practice/${level.id}`, `src/platform/views.ts:concept-mission(${entry.id}->${level.id})`, 'content')
       }
+    }
+    if (CLUSTER_ONBOARDING_CARDS.some(key => conceptForAward(key) === entry.id)) {
+      addEdge(conceptRoute, '#practice/cluster-onboarding', `src/platform/views.ts:concept-sandbox(${entry.id})`, 'content')
+      addEdge(conceptRoute, '#practice/sandbox', `src/platform/views.ts:concept-cluster-sandbox(${entry.id})`, 'content')
     }
     for (const week of weeks) {
       if (week.concepts.includes(entry.id)) {
@@ -1142,7 +1178,7 @@ export function renderMermaidStatecharts(graph: LinkGraph = buildLinkGraph()): s
     '  state "Practice Index (#practice)" as Practice',
     `  state "Simulated Missions (#practice/1..6 · ${counts.get('mission') ?? 0})" as Missions`,
     '  state "Weeks Index (#weeks)" as Weeks',
-    `  state "Workshop Briefs (#weeks/asc01 · ${counts.get('week') ?? 0})" as WeekDetail`,
+    `  state "Workshop Briefs (#weeks/<id> · ${counts.get('week') ?? 0})" as WeekDetail`,
     '  state "Resources (#resources)" as Resources',
     `  state "Resource Details (#resources/<id> · ${counts.get('resource-detail') ?? 0})" as ResourceDetails`,
     '',

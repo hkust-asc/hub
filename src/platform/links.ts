@@ -1,6 +1,9 @@
 import { entries, entriesForCategory, getCategory, getEntry, routeForEntry, routeForTarget } from '../catalog.ts'
 import type { CategoryDef, EntryDef, LessonId } from '../catalog.ts'
 import type { StageContinuation, StageContinuationLink } from '../stage/types.ts'
+import {
+  CLUSTER_ONBOARDING_ID,
+} from '../practice/cluster-onboarding-mission.ts'
 import { missionLessons, weeks } from './curriculum.ts'
 
 export function escapeHtml(value: string | number) {
@@ -21,6 +24,7 @@ const lessonReferences: Partial<Record<LessonId, string[]>> = {
   streams: ['standard-streams'],
   'module-load': ['path', 'environment'],
   'ssh-tmux': ['signals'],
+  'cache-lines': ['cache-locality', 'host-memory', 'cpu-sockets'],
 }
 
 export function conceptsForLesson(id: LessonId) {
@@ -30,10 +34,23 @@ export function conceptsForLesson(id: LessonId) {
     .filter(key => getEntry(key)?.kind === 'subject')
 }
 
+const sandboxLessonLinks: Partial<Record<LessonId, readonly { route: string; label: string }[]>> = {
+  'first-job': [
+    { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
+    { route: '#practice/sandbox', label: 'Cluster Sandbox' },
+  ],
+  'module-load': [
+    { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
+    { route: '#practice/sandbox', label: 'Cluster Sandbox' },
+  ],
+}
+
 export function lessonLinks(id: LessonId) {
   const missions = Object.entries(missionLessons).filter(([, lessons]) => lessons.includes(id))
+  const sandboxLinks = sandboxLessonLinks[id] ?? []
   return `<nav class="mode-links" aria-label="Practice and references">
     ${missions.map(([n]) => link(`#practice/${n}`, `Practice · Mission ${n}`)).join('')}
+    ${sandboxLinks.map(item => link(item.route, item.label)).join('')}
     ${conceptsForLesson(id).map(entryLink).join('')}
     ${weeks.filter(w => w.lessons.includes(id)).map(w => link(`#weeks/${w.id}`, w.title)).join('')}
   </nav>`
@@ -72,6 +89,47 @@ export function lessonContinuation(
         })
       }
     }
+    if (nextScenario) {
+      secondary.push({
+        route: routeForEntry(nextScenario)!,
+        label: `Next: ${nextScenario.shortTitle}`,
+        kind: 'lesson',
+      })
+    }
+    if (id === 'module-load') {
+      secondary.push({
+        route: '#practice/cluster-onboarding',
+        label: 'Practice · Cluster Onboarding',
+        kind: 'practice',
+      })
+    }
+  } else if (id === 'first-job') {
+    const onboardingDone = options.completedMissions?.has(CLUSTER_ONBOARDING_ID) ?? false
+    kicker = 'Up next · Simulated HPC4 cluster'
+    primary = onboardingDone
+      ? {
+          route: '#practice/sandbox',
+          label: 'Open Cluster Sandbox',
+          kind: 'practice',
+        }
+      : {
+          route: '#practice/cluster-onboarding',
+          label: 'Practice · Cluster Onboarding',
+          kind: 'practice',
+        }
+    secondary.push(
+      onboardingDone
+        ? {
+            route: '#practice/cluster-onboarding',
+            label: 'Practice · Cluster Onboarding',
+            kind: 'practice',
+          }
+        : {
+            route: '#practice/sandbox',
+            label: 'Cluster Sandbox',
+            kind: 'practice',
+          },
+    )
     if (nextScenario) {
       secondary.push({
         route: routeForEntry(nextScenario)!,

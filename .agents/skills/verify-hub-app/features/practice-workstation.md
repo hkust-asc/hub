@@ -1,19 +1,20 @@
 # Practice workstation & audit
 
-Practice workstation provides six browser-simulated Linux and cluster safety missions (`#practice/1`–`#practice/6`) with a virtual filesystem, Command X-ray token chips, State X-ray inspector, non-executing Mission 06 command proposals, and persistent concept-card credit (`Practiced ✓`).
+Practice workstation provides six browser-simulated Linux and benchmark safety missions (`#practice/1`–`#practice/6`) with a virtual filesystem, Command X-ray token chips, State X-ray inspector, non-executing Mission 06 command proposals, plus two lazy-loaded zero-permit cluster sandbox views (`#practice/cluster-onboarding` and `#practice/sandbox`) powered by `@malsuryc/sandbox` and persistent concept-card credit (`Practiced ✓`).
 
 ## Sub-features
 
 - `practice-unlock` enforces sequential mission unlocking by default while persisting the optional `Unlock all missions` toggle (`[data-unlock-all]`).
 - `practice-shell` runs simulated commands via `.terminal-form`, updates Command X-ray (`[data-chips]`) and State X-ray (`.sim-state`), and awards mission completion when `level.observe` succeeds.
 - `practice-audit` steps through Mission 06 proposals via `[data-verdict-choice="reject"]` and `[data-verdict-choice="approve"]` in order without executing proposal commands.
+- `cluster-sandbox` lazy-loads `@malsuryc/sandbox/ui` (`chrome: 'embedded'`) at `#practice/sandbox` (Free Play `login01` + `gpu-a30` + Slurm + Lmod + `srun --pty` + `vim`/`nano`) and `#practice/cluster-onboarding` (guided onboarding `MissionSpec` whose `onComplete` callback awards `CLUSTER_ONBOARDING_ID = 101` and `['login-node', 'scheduler', 'lmod', 'shared-storage']` in `hpc4-hub.practice.act1`).
 - `practice-credit` stores completed missions and awarded codex keys in `localStorage['hpc4-hub.practice.act1']` and displays `Practiced ✓` on corresponding `#atlas/concept/<id>` sheets.
 
 ## How to get to it (user POV)
 
-- Choose `Practice` in the top bar (`#practice`), then select an unlocked mission card (`#practice/1`–`#practice/6`).
+- Choose `Practice` in the top bar (`#practice`) to open the Practice index (with the `Simulated HPC4 Cluster` section at the top before Week 01), or choose `Sandbox` in the top bar (`#practice/sandbox`) to jump straight into the Cluster Sandbox.
 - Follow a `Practice · Mission N` link under a scenario in `Learn`, on `#weeks/asc01`, or inside a `#atlas/concept/<id>` sheet.
-- Jump directly to a mission via Quick Switcher (`Ctrl+K`).
+- Jump directly to a mission or Cluster Sandbox via Quick Switcher (`Ctrl+K`).
 
 ## Driving it with control-hub
 

@@ -5,7 +5,7 @@ import { codex } from './platform/codex.ts'
 import { getResourcePage, resourcePageTitle, resourcesRoute } from './platform/resource-catalog.ts'
 
 export type CategoryId = 'nodes' | 'interconnect' | 'software' | 'linux' | 'gpu-scaling'
-export type LessonId = 'host-to-gpu' | 'ssh-tmux' | 'streams' | 'linux-fs' | 'first-job' | 'module-load'
+export type LessonId = 'host-to-gpu' | 'ssh-tmux' | 'streams' | 'linux-fs' | 'first-job' | 'module-load' | 'cache-lines'
 export type EntryKind = 'scene' | 'subject' | 'scenario' | 'planned'
 export type EvidenceBasis = 'published' | 'illustrative' | 'workshop'
 
@@ -53,9 +53,11 @@ export interface TrailItem {
   tone: Tone
 }
 
+import type { ClusterSandboxRoute } from './practice/cluster-onboarding-mission.ts'
+
 export type ParsedRoute =
   | { view: 'learn' }
-  | { view: 'practice'; mission?: number }
+  | { view: 'practice'; mission?: number; sandbox?: ClusterSandboxRoute }
   | { view: 'weeks'; week?: string }
   | { view: 'resources'; detail?: string }
   | { view: 'concept'; id: string }
@@ -264,6 +266,41 @@ const architectureEntries: readonly EntryDef[] = [
   },
 
   // 02. Memory, Bus & Storage
+  {
+    id: 'cache-locality',
+    title: 'Cache lines & spatial locality',
+    shortTitle: 'Cache locality',
+    category: 'interconnect',
+    kind: 'subject',
+    tone: 'green',
+    glyph: 'cache-lines',
+    question: 'Why does inner-loop stride change runtime by 5–10× without changing FLOPs?',
+    summary: '64-byte cache-line transfers reward contiguous row walks and penalize large-stride column jumps.',
+    formatLabel: 'Concept Subject · Stage 1 physics',
+    evidenceBasis: 'published',
+    evidenceLabel: '64 B x86-64 cache line · Stage 1',
+    keywords: 'cache line spatial temporal locality stride row-major ijk ikj gemm roofline l1d',
+    target: { type: 'concept', id: 'cache-locality' },
+    related: ['cache-lines', 'host-memory', 'cpu-sockets'],
+  },
+  {
+    id: 'cache-lines',
+    title: 'Cache lines & loop order',
+    shortTitle: 'Cache lines',
+    category: 'interconnect',
+    kind: 'scenario',
+    tone: 'green',
+    glyph: 'cache-lines',
+    question: 'Both ijk and ikj matrix loops execute the exact same 2N³ FLOPs—why does reordering two lines cut runtime by 5–10×?',
+    summary: 'Contrasts stride-N column misses against unit-stride row streaming across 64-byte DDR5 cache lines, L1d, and SIMD FMA lanes.',
+    formatLabel: 'Guided Scenario · 5 steps',
+    segments: 5,
+    evidenceBasis: 'illustrative',
+    evidenceLabel: '64 B line (8 × FP64) · Illustrative slice',
+    keywords: 'cache lines loop order ijk ikj gemm stride l1 ddr5 roofline',
+    target: { type: 'lesson', lesson: 'cache-lines' },
+    related: ['cache-locality', 'host-memory', 'cpu-sockets'],
+  },
   {
     id: 'host-memory',
     title: 'Host DDR5 memory',
@@ -663,7 +700,7 @@ export const entries: readonly EntryDef[] = [...architectureEntries, ...newCards
 
 const categoryMap = new Map(categories.map(category => [category.id, category]))
 const entryMap = new Map(entries.map(entry => [entry.id, entry]))
-const validLessons = new Set<LessonId>(['host-to-gpu', 'ssh-tmux', 'streams', 'linux-fs', 'first-job', 'module-load'])
+const validLessons = new Set<LessonId>(['host-to-gpu', 'ssh-tmux', 'streams', 'linux-fs', 'first-job', 'module-load', 'cache-lines'])
 
 export function getCategory(id: CategoryId): CategoryDef {
   return categoryMap.get(id)!
@@ -747,8 +784,13 @@ export function parseRoute(hash: string): ParsedRoute {
   if (!cleaned || cleaned === 'atlas') return { view: 'atlas', mode: 'all' }
   const [head, tail, id] = cleaned.split('/')
   if (head === 'learn') return { view: 'learn' }
-  if (head === 'practice') return Object.hasOwn(missionLessons, tail)
-    ? { view: 'practice', mission: Number(tail) } : { view: 'practice' }
+  if (head === 'sandbox') return { view: 'practice', sandbox: 'sandbox' }
+  if (head === 'practice') {
+    if (tail === 'sandbox' || tail === 'cluster-onboarding') return { view: 'practice', sandbox: tail }
+    return Object.hasOwn(missionLessons, tail)
+      ? { view: 'practice', mission: Number(tail) }
+      : { view: 'practice' }
+  }
   if (head === 'weeks') return weeks.some(item => item.id === tail) ? { view: 'weeks', week: tail } : { view: 'weeks' }
   if (head === 'resources') {
     const page = tail && id === undefined ? getResourcePage(tail) : undefined
@@ -818,9 +860,17 @@ export function trailSnapshotForCurrent(
   sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId },
 ): TrailItem {
   if (route.view === 'learn') return { route: '#learn', label: 'Learn', glyph: 'host-to-gpu', tone: 'blue' }
-  if (route.view === 'practice') return route.mission
-    ? { route: `#practice/${route.mission}`, label: `Mission ${route.mission}`, glyph: 'linux-fs', tone: 'green' }
-    : { route: '#practice', label: 'Practice', glyph: 'linux-fs', tone: 'green' }
+  if (route.view === 'practice') {
+    if (route.sandbox === 'sandbox') {
+      return { route: '#practice/sandbox', label: 'Cluster Sandbox', glyph: 'first-job', tone: 'blue' }
+    }
+    if (route.sandbox === 'cluster-onboarding') {
+      return { route: '#practice/cluster-onboarding', label: 'Cluster Onboarding', glyph: 'first-job', tone: 'green' }
+    }
+    return route.mission
+      ? { route: `#practice/${route.mission}`, label: `Mission ${route.mission}`, glyph: 'linux-fs', tone: 'green' }
+      : { route: '#practice', label: 'Practice', glyph: 'linux-fs', tone: 'green' }
+  }
   if (route.view === 'weeks') return route.week
     ? { route: `#weeks/${route.week}`, label: weeks.find(w => w.id === route.week)!.title, glyph: 'first-job', tone: 'amber' }
     : { route: '#weeks', label: 'Weeks', glyph: 'first-job', tone: 'amber' }
@@ -850,7 +900,11 @@ export function fallbackBackTarget(
   sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId },
 ): TrailItem | null {
   if (route.view === 'learn') return null
-  if (route.view === 'practice') return route.mission ? { route: '#practice', label: 'Practice', glyph: 'linux-fs', tone: 'green' } : null
+  if (route.view === 'practice') {
+    return route.mission || route.sandbox
+      ? { route: '#practice', label: 'Practice', glyph: 'linux-fs', tone: 'green' }
+      : null
+  }
   if (route.view === 'weeks') return route.week ? { route: '#weeks', label: 'Weeks', glyph: 'first-job', tone: 'amber' } : null
   if (route.view === 'resources') return route.detail ? { route: resourcesRoute(), label: 'Resources', glyph: 'linux-fs', tone: 'slate' } : null
   if (route.view === 'atlas') return null

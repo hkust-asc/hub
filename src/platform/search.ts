@@ -1,4 +1,5 @@
 import { categories, entries, routeForEntry } from '../catalog.ts'
+import { clusterOnboardingMission, CLUSTER_ONBOARDING_CARDS } from '../practice/cluster-onboarding-mission.ts'
 import { levels } from '../practice/engine/levels/index.ts'
 import { weeks } from './curriculum.ts'
 import { escapeHtml as esc } from './links.ts'
@@ -14,6 +15,18 @@ const destinations: Destination[] = [
   }),
   ...levels.map(m => ({ route: `#practice/${m.id}`, title: m.title, kind: `Practice · Mission ${m.id}`,
     words: `${m.objective} ${m.cards.join(' ')}` })),
+  {
+    route: '#practice/cluster-onboarding',
+    title: clusterOnboardingMission.title,
+    kind: 'Practice · Cluster Sandbox',
+    words: `${clusterOnboardingMission.objective} sinfo sbatch srun sacct lmod scratch gpu-a30 ${CLUSTER_ONBOARDING_CARDS.join(' ')}`,
+  },
+  {
+    route: '#practice/sandbox',
+    title: 'Cluster Sandbox (login01 + gpu-a30)',
+    kind: 'Sandbox',
+    words: 'free play sandbox login01 gpu01 gpu-a30 slurm sinfo sbatch srun pty lmod module vim nano scratch',
+  },
   ...weeks.map(w => ({ route: `#weeks/${w.id}`, title: w.title, kind: 'Weeks', words: `${w.id} ${w.quests.map(q => q.title).join(' ')}` })),
   ...categories.map(c => ({ route: `#atlas/${c.id}`, title: c.name, kind: 'Domain', words: c.subtitle })),
 ]
@@ -39,7 +52,7 @@ export function bindSwitcher(dialog: HTMLDialogElement, navigate: (route: string
     } else input.removeAttribute('aria-activedescendant')
   }
   function toneFor(kind: string) {
-    if (kind === 'Learn') return 'blue'
+    if (kind === 'Learn' || kind === 'Sandbox') return 'blue'
     if (kind.startsWith('Practice')) return 'green'
     if (kind === 'Weeks') return 'amber'
     return 'slate'

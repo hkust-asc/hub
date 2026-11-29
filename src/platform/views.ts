@@ -2,13 +2,20 @@ import { categories, entries, filterEntries, getEntry, routeForEntry, routeForTa
 import type { EntryDef, LessonId, ParsedRoute } from '../catalog.ts'
 import { renderGlyph } from '../glyphs.ts'
 import { clusterTopics, topics } from '../model.ts'
+import type { MountedClusterSandbox } from '../practice/cluster-sandbox.ts'
+import {
+  CLUSTER_ONBOARDING_CARDS,
+  clusterOnboardingMission,
+} from '../practice/cluster-onboarding-mission.ts'
+import { STAGE1_BENCH_MISSION_ID } from '../practice/stage1-bench-mission.ts'
+import type { MountedStage1BenchPage } from '../practice/stage1-bench-workbench.ts'
 import { Game } from '../practice/engine/game.ts'
 import { levels } from '../practice/engine/levels/index.ts'
 import { progressStore } from '../practice/engine/storage.ts'
 import { PracticeDesk } from '../practice/workstation.ts'
 import { codex, conceptForAward } from './codex.ts'
 import { weeks } from './curriculum.ts'
-import type { WorkshopWeek } from './curriculum.ts'
+import type { FieldQuest, WorkshopWeek } from './curriculum.ts'
 import { conceptNeighbors, conceptsForLesson, escapeHtml as esc, lessonLinks, link } from './links.ts'
 import { browserStorage } from './progress.ts'
 import type { LearningProgress } from './progress.ts'
@@ -17,7 +24,18 @@ import { renderWorkshopMaterialsLink, showResources } from './resources.ts'
 
 type Page = Extract<ParsedRoute, { view: 'learn' | 'practice' | 'weeks' | 'concept' | 'resources' }>
 let practice: PracticeDesk | undefined
+let activeSandbox: MountedClusterSandbox | MountedStage1BenchPage | null = null
+let sandboxLoadToken = 0
+
 function desk() { return practice ??= new PracticeDesk(new Game(browserStorage())) }
+
+export function disposeActiveSandbox(): void {
+  sandboxLoadToken++
+  if (activeSandbox) {
+    activeSandbox.dispose()
+    activeSandbox = null
+  }
+}
 
 export function completedPracticeMissions(): readonly number[] {
   return practice
@@ -71,6 +89,12 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
     ...(target.type === 'scene' ? [link(routeForTarget(target)!, `Inspect in ${target.scene === 'a30' ? 'A30 cutaway' : 'cluster scene'}`)] : []),
     ...entries.filter(s => s.kind === 'scenario' && conceptsForLesson(s.id as LessonId).includes(e.id)).map(s => link(routeForTarget(s.target)!, `Learn · ${s.title}`)),
     ...levels.filter(m => m.cards.some(key => conceptForAward(key) === e.id)).map(m => link(`#practice/${m.id}`, `Practice · ${m.title}`)),
+    ...(CLUSTER_ONBOARDING_CARDS.some(key => conceptForAward(key) === e.id)
+      ? [
+          link('#practice/cluster-onboarding', `Practice · ${clusterOnboardingMission.title}`),
+          link('#practice/sandbox', 'Cluster Sandbox'),
+        ]
+      : []),
     ...weeks.filter(w => w.concepts.includes(e.id)).map(w => link(`#weeks/${w.id}`, w.title)),
   ]
   return `<article class="concept-sheet" data-tone="${e.tone}">
@@ -88,6 +112,15 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
 
 type WeekStageNum = '01' | '02' | '03' | '04'
 
+const practiceAwardConcepts = new Set([
+  ...levels.flatMap(m => m.cards.map(conceptForAward)),
+  ...CLUSTER_ONBOARDING_CARDS.map(conceptForAward),
+])
+
+function questHref(w: WorkshopWeek, q: FieldQuest): string {
+  return q.href ?? `${w.source}#${q.anchor}`
+}
+
 function computeWeekProgression(
   w: WorkshopWeek,
   progress: LearningProgress,
@@ -97,7 +130,9 @@ function computeWeekProgression(
   const missionsDone = w.missions.filter(mid => gameInstance.isComplete(mid)).length
   const questsDone = w.quests.filter(q => progress.checked.has(`${w.id}/${q.id}`)).length
   const practicedSet = new Set(gameInstance.store.state.cards.map(conceptForAward))
-  const conceptsPracticed = w.concepts.filter(cid => practicedSet.has(cid)).length
+  const awardableConcepts = w.concepts.filter(cid => practiceAwardConcepts.has(cid))
+  const conceptsPracticed = awardableConcepts.filter(cid => practicedSet.has(cid)).length
+  const conceptsTargetCount = awardableConcepts.length
 
   const nextLessonId = w.lessons.find(lid => !progress.lessons.get(lid)?.completed)
   const nextMissionId = w.missions.find(mid => !gameInstance.isComplete(mid) && gameInstance.isUnlocked(mid))
@@ -132,7 +167,7 @@ function computeWeekProgression(
     if (questsDone < w.quests.length) {
       const nextQuest = w.quests.find(q => !progress.checked.has(`${w.id}/${q.id}`))!
       return {
-        route: `${w.source}#${nextQuest.anchor}`,
+        route: questHref(w, nextQuest),
         label: `03 / Field quest: ${nextQuest.title} ↗`,
         external: true,
       }
@@ -149,7 +184,7 @@ function computeWeekProgression(
     { num: '01' as const, name: 'Learn', count: `${lessonsDone}/${w.lessons.length}`, done: lessonsDone === w.lessons.length },
     { num: '02' as const, name: 'Practice', count: `${missionsDone}/${w.missions.length}`, done: missionsDone === w.missions.length },
     { num: '03' as const, name: 'Field quests', count: `${questsDone}/${w.quests.length}`, done: questsDone === w.quests.length },
-    { num: '04' as const, name: 'Atlas', count: `${conceptsPracticed}/${w.concepts.length}`, done: conceptsPracticed === w.concepts.length },
+    { num: '04' as const, name: 'Atlas', count: `${conceptsPracticed}/${conceptsTargetCount}`, done: conceptsTargetCount > 0 && conceptsPracticed === conceptsTargetCount },
   ] as const
 
   return {
@@ -158,6 +193,7 @@ function computeWeekProgression(
     questsDone,
     practicedSet,
     conceptsPracticed,
+    conceptsTargetCount,
     nextLessonId,
     nextMissionId,
     activeStage,
@@ -186,7 +222,7 @@ export function renderWeekView(
       return `<article class="mode-card" data-tone="amber"><div class="mode-card-top"><span class="mode-meta">Workshop · 01 → 04 flow</span><span class="status-pill${lDone === w.lessons.length && mDone === w.missions.length && qDone === w.quests.length ? ' is-done' : ''}">${lDone}/${w.lessons.length} learn · ${mDone}/${w.missions.length} practice · ${qDone}/${w.quests.length} quests</span></div>
       <h2>${link(`#weeks/${w.id}`, w.title)}</h2><p>${esc(w.description)}</p></article>`
     }).join('')}</div>
-    <p class="mode-note">Future topics: software &amp; Slurm, then GPU execution &amp; profiling. No field briefs are published here yet for these topics.</p>`
+    <p class="mode-note">Subsequent weeks follow the ASC27 Stage 1–4 pace as workshops progress: cache &amp; NUMA profiling, MPI &amp; CUDA tiling, then AI systems &amp; HPL/HPCG.</p>`
   }
 
   const w = weeks.find(w => w.id === id)!
@@ -196,6 +232,7 @@ export function renderWeekView(
     questsDone,
     practicedSet,
     conceptsPracticed,
+    conceptsTargetCount,
     nextLessonId,
     nextMissionId,
     activeStage,
@@ -268,17 +305,21 @@ export function renderWeekView(
         </a>`
       }).join('')}</div>
     </section>
-    <section class="mode-panel step-panel${activeStage === '03' ? ' is-recommended-stage' : ''}" data-week-panel="03" data-tone="amber"><div class="mode-card-top"><span class="step-kicker">03 / Field quests</span><span id="week-count" class="status-pill${questsDone === w.quests.length ? ' is-done' : ''}" role="status">${questsDone} / ${w.quests.length} marked done</span></div><h2>On the training server</h2>
-    <p>Use the <a href="${w.source}" class="external-brief">official workshop brief</a> for connection details, host keys and submission rules. These checkboxes are your own notes, not graded submissions.</p>
+    <section class="mode-panel step-panel${activeStage === '03' ? ' is-recommended-stage' : ''}" data-week-panel="03" data-tone="amber"><div class="mode-card-top"><span class="step-kicker">03 / Field quests</span><span id="week-count" class="status-pill${questsDone === w.quests.length ? ' is-done' : ''}" role="status">${questsDone} / ${w.quests.length} marked done</span></div><h2>${esc(w.fieldHeading ?? 'On the training server')}</h2>
+    <p>${w.fieldLead
+      ? `${esc(w.fieldLead.before)}<a href="${esc(w.source)}" class="external-brief" target="_blank" rel="noopener noreferrer">${esc(w.fieldLead.linkText)}</a>${esc(w.fieldLead.after)}`
+      : `Use the <a href="${esc(w.source)}" class="external-brief">official workshop brief</a> for connection details, host keys and submission rules. These checkboxes are your own notes, not graded submissions.`}</p>
     ${w.quests.map(q => {
       const key = `${w.id}/${q.id}`
       const checked = progress.checked.has(key)
+      const href = questHref(w, q)
+      const label = q.linkLabel ?? 'Field instructions ↗'
       return `<div class="field-quest${checked ? ' is-done' : ''}"><label><input type="checkbox" data-quest="${key}" ${checked ? 'checked' : ''}> ${esc(q.title)}</label>
         <p>${esc(q.detail)}</p><div class="field-example"><code>${esc(q.example)}</code><button type="button" data-copy>Copy example</button></div>
-        <a class="external-brief" href="${w.source}#${q.anchor}">Field instructions ↗</a></div>`
+        <a class="external-brief" href="${esc(href)}"${w.fieldLead || q.href || q.linkLabel ? ' target="_blank" rel="noopener noreferrer"' : ''}>${esc(label)}</a></div>`
     }).join('')}<div role="status" id="copy-status"></div></section>
     <section class="mode-panel step-panel${activeStage === '04' ? ' is-recommended-stage' : ''}" data-week-panel="04" data-tone="slate">
-      <div class="mode-card-top"><span class="step-kicker">04 / Atlas</span><span class="status-pill${conceptsPracticed === w.concepts.length ? ' is-done' : ''}">${conceptsPracticed} / ${w.concepts.length} practiced</span></div>
+      <div class="mode-card-top"><span class="step-kicker">04 / Atlas</span><span class="status-pill${conceptsTargetCount > 0 && conceptsPracticed === conceptsTargetCount ? ' is-done' : ''}">${conceptsPracticed} / ${conceptsTargetCount} practiced</span></div>
       <h2>Keep for reference</h2>
       <div class="week-item-list">${w.concepts.map(cid => {
         const entry = getEntry(cid)!
@@ -293,6 +334,7 @@ export function renderWeekView(
 }
 
 export function showPage(host: HTMLElement, route: Page, progress: LearningProgress) {
+  disposeActiveSandbox()
   if (route.view === 'resources') {
     showResources(host, route.detail ? getResourcePage(route.detail)! : undefined)
     return
@@ -300,7 +342,49 @@ export function showPage(host: HTMLElement, route: Page, progress: LearningProgr
   const d = desk()
   d.game.setUnlockAll(progress.unlockAllMissions)
   if (route.view === 'practice') {
-    host.replaceChildren(d.view(route.mission, enabled => progress.setUnlockAllMissions(enabled)))
+    if (route.sandbox) {
+      const mode = route.sandbox
+      const token = ++sandboxLoadToken
+      host.innerHTML = '<div class="lesson-loading">Loading simulated HPC4 cluster…</div>'
+      void import('../practice/cluster-sandbox.ts')
+        .then(({ mountClusterSandboxPage }) => {
+          if (token !== sandboxLoadToken) return
+          activeSandbox = mountClusterSandboxPage(host, mode, d.game)
+        })
+        .catch(error => {
+          console.error('Could not open Cluster Sandbox', error)
+          if (token === sandboxLoadToken) {
+            host.textContent = 'This sandbox could not be loaded. Reload to try again.'
+          }
+        })
+      return
+    }
+    if (route.mission === STAGE1_BENCH_MISSION_ID && d.game.isUnlocked(STAGE1_BENCH_MISSION_ID)) {
+      const token = ++sandboxLoadToken
+      host.innerHTML = '<div class="lesson-loading">Loading Stage 1 benchmark workstation…</div>'
+      void import('../practice/stage1-bench-workbench.ts')
+        .then(({ mountStage1BenchPage }) => {
+          if (token !== sandboxLoadToken) return
+          activeSandbox = mountStage1BenchPage(host, d.game)
+        })
+        .catch(error => {
+          console.error('Could not open Stage 1 Benchmark Lab', error)
+          if (token === sandboxLoadToken) {
+            host.textContent = 'This practice workstation could not be loaded. Reload to try again.'
+          }
+        })
+      return
+    }
+    host.replaceChildren(
+      d.view(route.mission, enabled => {
+        progress.setUnlockAllMissions(enabled)
+        if (enabled && route.mission === STAGE1_BENCH_MISSION_ID) {
+          showPage(host, route, progress)
+          return true
+        }
+        return false
+      }),
+    )
     return
   }
   host.innerHTML = route.view === 'learn'

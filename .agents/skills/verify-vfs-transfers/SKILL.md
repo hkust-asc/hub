@@ -5,7 +5,14 @@ description: Verify HPC4 Hub Practice VFS metadata isolation and root protection
 
 # VFS install and root refusal
 
-From the repository root run `bash formal/check.sh VFS`, then `npm test`. The formal command bootstraps checksum-pinned TLC 1.7.4 and Zulu JRE 21.0.8 on Linux x86_64 into `${XDG_CACHE_HOME:-$HOME/.cache}/hub-formal` (Bash, `curl`, `tar`, and `sha256sum`; first run needs network). Read every TLA+ result with the pstack `/statechart` skill. Use `formal/VFS/VFS.tla`, `VFS.cfg`, and `view.mjs`; compare the overview and close-ups in `charts.md`.
+For TypeScript VFS/transfer/removal changes, run from the repository root:
+
+```sh
+bash formal/check.sh VFS
+node --test tests/practice-shell.test.ts tests/practice-game.test.ts
+```
+
+`formal/check.sh` bootstraps checksum-pinned TLC 1.7.4 and Zulu JRE 21.0.8 on Linux x86_64 into `${XDG_CACHE_HOME:-$HOME/.cache}/hub-formal` (Bash, `curl`, `tar`, and `sha256sum`; first run needs network). Do **not** read `formal/VFS/{VFS.tla,VFS.cfg,view.mjs,charts.md}` on routine TypeScript changes unless TLC fails or modeled transitions changed.
 
 ## Code and step boundaries
 
@@ -20,6 +27,6 @@ Sync commit: `2b0c6c8c493a3fc1cc4fc2411d0c2d1edf099dbf`.
 
 One action is a whole synchronous command or fixture reset (`14` distinct states). Bounds are the simulated root `/`, one local file, diagnostic download and installed paths, mode `0644`/`0755`, and modeled aliasing. Copy isolation is checked via a `~/bin` `chmod` while the download still exists. Root refusal covers the local-first representative; `tests/practice-shell.test.ts` also tests reversed (`rm -rf / local`) and normalized (`rm -rf local /tmp/..`) root operands. No directories are copied, the download is not chmodded directly, and no symlinks, invalid non-root operands, pipeline redirection, or host OS I/O exist.
 
-## Prove and maintain
+## Spec-only maintenance (`.tla` edits only)
 
-`bash formal/check.sh VFS alias` must violate `CopyIsolatesMetadata`; `bash formal/check.sh VFS root` must violate `RootRefusalHasNoSideEffects`. Restore with `bash formal/check.sh VFS`. Replay both shortest paths in `Shell.run` / `Game.run`; before judging, compare normalized operands, file modes, and survival of the local file. These variants replace the copy clone with shared metadata or skip the root preflight; they are negative controls, not current implementation findings. Keep a real finding if the code reproduces it. Use `/maintain-formal-verification-skill` and advance the sync commit only after revalidating the step map, test matrix, and charts.
+Run `bash formal/check.sh VFS alias` (`CopyIsolatesMetadata`) and `bash formal/check.sh VFS root` (`RootRefusalHasNoSideEffects`) **only when editing `formal/VFS/`**, then restore with `bash formal/check.sh VFS`. Replay any counterexample in `Shell.run` / `Game.run`, comparing normalized operands, file modes, and survival of the local file. Keep a real finding if the code reproduces it. Regenerate `charts.md` and advance the sync commit only when modeled states or transitions change.
