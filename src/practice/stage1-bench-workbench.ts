@@ -501,6 +501,7 @@ export function mountStage1BenchPage(
       const completeBanner = root.querySelector<HTMLElement>('[data-role="complete-banner"]')!
 
       let historyCursor = session.history.length
+      let tabEscapeArmed = false
       let previewPath: string | null = null
       let editorFocused = false
       let notifiedComplete = game.isComplete(STAGE1_BENCH_MISSION_ID)
@@ -547,7 +548,7 @@ export function mountStage1BenchPage(
       }
 
       function renderCheckpoints(evaluation: MissionEvaluation | null): void {
-        if (!evaluation) return
+        if (disposed || !evaluation) return
         checkpointsList.innerHTML = evaluation.checkpoints
           .map(
             cp => `<li class="sb-checkpoint" data-passed="${cp.passed}">
@@ -679,13 +680,14 @@ export function mountStage1BenchPage(
 
       let refreshSeq = 0
       async function refreshUi(): Promise<void> {
+        if (disposed) return
         const seq = ++refreshSeq
         promptLabel.textContent = session.prompt
         syncTerminalEditorOverlay()
 
         if (!editorFocused) {
           const latestScript = await session.readFile(mission.editableFile.path)
-          if (seq !== refreshSeq) return
+          if (disposed || seq !== refreshSeq) return
           if (latestScript !== null && editor.value !== latestScript) {
             editor.value = latestScript
           }
@@ -695,7 +697,7 @@ export function mountStage1BenchPage(
           session.evaluateMission(),
           renderStage1InspectorHtml(),
         ])
-        if (seq !== refreshSeq) return
+        if (disposed || seq !== refreshSeq) return
         renderCheckpoints(evaluation)
         inspector.innerHTML = inspectorHtml
       }
@@ -776,8 +778,26 @@ export function mountStage1BenchPage(
       )
 
       cmdInput.addEventListener(
+        'input',
+        () => {
+          tabEscapeArmed = false
+        },
+        listenerOpts,
+      )
+      cmdInput.addEventListener(
+        'blur',
+        () => {
+          tabEscapeArmed = false
+        },
+        listenerOpts,
+      )
+
+      cmdInput.addEventListener(
         'keydown',
         e => {
+          if (e.key !== 'Tab') {
+            tabEscapeArmed = false
+          }
           if (e.key === 'ArrowUp') {
             e.preventDefault()
             if (historyCursor > 0) {
@@ -803,12 +823,25 @@ export function mountStage1BenchPage(
             return
           }
           if (e.key === 'Tab') {
-            e.preventDefault()
+            if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) {
+              tabEscapeArmed = false
+              completionHint.hidden = true
+              return
+            }
             const line = cmdInput.value
+            if (!line.trim() || tabEscapeArmed) {
+              tabEscapeArmed = false
+              completionHint.hidden = true
+              return
+            }
+            e.preventDefault()
             const cursor = cmdInput.selectionStart ?? line.length
             void session.complete(line, cursor).then(matches => {
+              if (disposed) return
               if (!matches.length) {
-                completionHint.hidden = true
+                tabEscapeArmed = true
+                completionHint.hidden = false
+                completionHint.textContent = 'No completions — press Tab again to move focus'
                 return
               }
               const before = line.slice(0, cursor)
@@ -819,18 +852,31 @@ export function mountStage1BenchPage(
                 const single = matches[0]!
                 const suffix = single.endsWith('/') ? '' : ' '
                 const updatedBefore = `${before.slice(0, tokenStart)}${single}${suffix}`
-                cmdInput.value = `${updatedBefore}${after}`
+                const nextValue = `${updatedBefore}${after}`
+                if (nextValue === line) {
+                  tabEscapeArmed = true
+                  completionHint.hidden = false
+                  completionHint.textContent = 'Press Tab again to move focus'
+                  return
+                }
+                tabEscapeArmed = false
+                cmdInput.value = nextValue
                 cmdInput.setSelectionRange(updatedBefore.length, updatedBefore.length)
                 completionHint.hidden = true
               } else {
                 const shared = commonPrefix(matches)
                 if (shared.length > currentToken.length) {
                   const updatedBefore = `${before.slice(0, tokenStart)}${shared}`
+                  tabEscapeArmed = false
                   cmdInput.value = `${updatedBefore}${after}`
                   cmdInput.setSelectionRange(updatedBefore.length, updatedBefore.length)
+                  completionHint.hidden = false
+                  completionHint.textContent = matches.join('  ')
+                } else {
+                  tabEscapeArmed = true
+                  completionHint.hidden = false
+                  completionHint.textContent = `${matches.join('  ')}  (Tab again to move focus)`
                 }
-                completionHint.hidden = false
-                completionHint.textContent = matches.join('  ')
               }
             })
           }

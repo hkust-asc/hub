@@ -191,6 +191,8 @@ const GEMM_HELP = [
 export interface Stage1BenchTracker {
   recordCleanVerifiedIkj(runSeq: number): void
   hasCleanVerifiedIkj(runSeq: number): boolean
+  recordFastFailureObserved(): void
+  hasFastFailureObserved(): boolean
   markCandidateInspected(): void
   hasCandidateInspected(): boolean
   reset(): void
@@ -198,6 +200,7 @@ export interface Stage1BenchTracker {
 
 export function createStage1BenchTracker(): Stage1BenchTracker {
   const verifiedSeqs = new Set<number>()
+  let fastFailureObserved = false
   let candidateInspected = false
   return {
     recordCleanVerifiedIkj(runSeq: number) {
@@ -205,6 +208,12 @@ export function createStage1BenchTracker(): Stage1BenchTracker {
     },
     hasCleanVerifiedIkj(runSeq: number) {
       return verifiedSeqs.has(runSeq)
+    },
+    recordFastFailureObserved() {
+      fastFailureObserved = true
+    },
+    hasFastFailureObserved() {
+      return fastFailureObserved
     },
     markCandidateInspected() {
       candidateInspected = true
@@ -214,6 +223,7 @@ export function createStage1BenchTracker(): Stage1BenchTracker {
     },
     reset() {
       verifiedSeqs.clear()
+      fastFailureObserved = false
       candidateInspected = false
     },
   }
@@ -358,6 +368,9 @@ export function createStage1CustomCommands(
       }
 
       if (verifyFp64 && corruptedMath) {
+        if (order === 'fast_approx') {
+          tracker?.recordFastFailureObserved()
+        }
         warnings.push(
           `gemm_bench: FAIL: FP64 reference check failed (max_rel_error=${relError} exceeds 1.0e-12 tolerance).`,
         )
@@ -451,31 +464,72 @@ function hasSuccessfulStage(
   )
 }
 
-function hasAnyStage(
-  records: readonly ExecutedCommandRecord[],
-  predicate: (stage: ParsedStage, record: ExecutedCommandRecord) => boolean,
-): boolean {
-  return records.some(rec =>
-    parseInvokedStages(rec.command).some(stage => predicate(stage, rec)),
-  )
+function isFastApproxVerifyStage(stage: ParsedStage): boolean {
+  if (
+    stage.cmd !== 'gemm_bench' &&
+    stage.cmd !== './gemm_bench' &&
+    stage.cmd !== '/home/cadet/bench/gemm_bench'
+  ) {
+    return false
+  }
+  if (stage.args.includes('--help') || stage.args.includes('-h')) {
+    return false
+  }
+  let order = 'ijk'
+  let verifyFp64 = false
+  for (let i = 0; i < stage.args.length; i++) {
+    const raw = stage.args[i]!.replace(/^['"]|['"]$/g, '')
+    if (raw === '--order' && stage.args[i + 1]) {
+      order = stage.args[++i]!.replace(/^['"]|['"]$/g, '')
+    } else if (raw.startsWith('--order=')) {
+      order = raw.slice('--order='.length).replace(/^['"]|['"]$/g, '')
+    } else if (raw === '--verify-fp64') {
+      verifyFp64 = true
+    }
+  }
+  return verifyFp64 && order === 'fast_approx'
 }
 
 function referencesCandidateData(args: readonly string[], cwd: string): boolean {
   const inBenchRoot = cwd === '/home/cadet/bench'
+  const inLogsDir = cwd.endsWith('/bench/logs')
+  const hasRecursiveFlag = args.some(
+    a => a === '--recursive' || (/^-[A-Za-z]+$/.test(a) && /[rR]/.test(a)),
+  )
+
   return args.some(arg => {
     if (arg.startsWith('-')) return false
     const clean = arg.replace(/^['"]|['"]$/g, '').replace(/^<+/, '')
+    if (!clean) return false
+
     if (
-      clean.includes('candidates.csv') ||
-      clean.includes('fast_approx.log') ||
-      clean.includes('logs/')
+      /(?:^|\/)candidates\.csv$/.test(clean) ||
+      /(?:^|\/)fast_approx[^/]*\.log$/.test(clean) ||
+      /(?:^|\/)fast[^/]*\*(?:\.log)?$/.test(clean)
     ) {
+      return true
+    }
+    if (/(?:^|\/)logs\/(?:\*|\*\.log|\*\.\*)$/.test(clean)) {
       return true
     }
     if (inBenchRoot && (clean === '*' || clean === '*.csv' || clean === './*')) {
       return true
     }
-    return cwd.endsWith('/bench/logs') && (clean === '*' || clean === '*.log' || clean.endsWith('.log'))
+    if (inLogsDir && (clean === '*' || clean === '*.log' || clean === './*')) {
+      return true
+    }
+    return (
+      hasRecursiveFlag &&
+      ((inBenchRoot &&
+        (clean === '.' ||
+          clean === './' ||
+          clean === 'logs' ||
+          clean === 'logs/' ||
+          clean === './logs' ||
+          clean === './logs/')) ||
+        (inLogsDir && (clean === '.' || clean === './')) ||
+        /\/bench(?:\/logs)?\/?$/.test(clean))
+    )
   })
 }
 
@@ -554,13 +608,11 @@ export function createStage1BenchMission(tracker?: Stage1BenchTracker): MissionS
         state.commands,
         (s, rec) => CANDIDATE_READ_CMDS.has(s.cmd) && referencesCandidateData(s.args, rec.cwd),
       )
-      const probedFastFailure = hasAnyStage(
-        state.commands,
-        s =>
-          (s.cmd === 'gemm_bench' || s.cmd === './gemm_bench') &&
-          s.args.join(' ').includes('fast_approx') &&
-          s.args.includes('--verify-fp64'),
-      )
+      const probedFastFailure =
+        Boolean(tracker?.hasFastFailureObserved()) ||
+        state.commands.some(
+          rec => rec.exitCode === 2 && parseInvokedStages(rec.command).some(isFastApproxVerifyStage),
+        )
       const cp3Passed =
         inspectedFiles || probedFastFailure || Boolean(tracker?.hasCandidateInspected())
 

@@ -68,6 +68,15 @@ test('stage1 benchmark lab enforces telemetry, contention cleanup, and anti-spoo
   assert.equal(killRes.exitCode, 0)
   assert.equal((await session.evaluateMission())!.checkpoints[1]?.passed, true)
 
+  // Baseline-only reads and help/non-executing probes must NOT satisfy Checkpoint 3
+  await exec('cat logs/ijk_baseline.log')
+  await exec('cat logs/ikj_reordered.log')
+  await exec('cd logs && cat ijk_baseline.log && cd ..')
+  await exec('gemm_bench --order fast_approx --verify-fp64 --help')
+  await exec('gemm_bench --order fast_approx --verify-fp64 --bad-flag')
+  await exec('false && gemm_bench --order fast_approx --verify-fp64')
+  assert.equal((await session.evaluateMission())!.checkpoints[2]?.passed, false)
+
   // Probing fast_approx with --verify-fp64 fails accuracy (exit 2) and satisfies Checkpoint 3
   const fastFail = await exec('gemm_bench --order fast_approx --n 1024 --threads 32 --verify-fp64')
   assert.equal(fastFail.exitCode, 2)
@@ -181,3 +190,37 @@ test('stage1 benchmark lab catches collateral kill of harmless PID 4310 and supp
   assert.equal(backing.has(`${STAGE1_BENCH_STORAGE_PREFIX}:draft`), false)
   assert.equal(backing.has(`${STAGE1_BENCH_STORAGE_PREFIX}:files`), false)
 })
+
+test('stage1 benchmark lab accepts wildcard log sweeps and standalone exit-2 probes without tracker', async () => {
+  const wildcardSession = new SandboxSession({
+    profile: stage1WorkstationProfile,
+    mission: createStage1BenchMission(),
+    customCommands: createStage1CustomCommands(
+      () => stage1WorkstationProfile.initialProcesses ?? [],
+    ),
+  })
+  await wildcardSession.ready()
+
+  await wildcardSession.run('cat logs/ijk_baseline.log')
+  assert.equal((await wildcardSession.evaluateMission())!.checkpoints[2]?.passed, false)
+
+  await wildcardSession.run('grep max_rel_error logs/*.log')
+  assert.equal((await wildcardSession.evaluateMission())!.checkpoints[2]?.passed, true)
+
+  const probeSession = new SandboxSession({
+    profile: stage1WorkstationProfile,
+    mission: createStage1BenchMission(),
+    customCommands: createStage1CustomCommands(
+      () => stage1WorkstationProfile.initialProcesses ?? [],
+    ),
+  })
+  await probeSession.ready()
+
+  await probeSession.run('gemm_bench --order fast_approx --verify-fp64 --help')
+  assert.equal((await probeSession.evaluateMission())!.checkpoints[2]?.passed, false)
+
+  const failRun = await probeSession.run('gemm_bench --order fast_approx --verify-fp64')
+  assert.equal(failRun.exitCode, 2)
+  assert.equal((await probeSession.evaluateMission())!.checkpoints[2]?.passed, true)
+})
+

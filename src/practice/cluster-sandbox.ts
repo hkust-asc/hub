@@ -110,6 +110,7 @@ export function mountClusterSandboxPage(
               mission: clusterOnboardingMission,
               storageKeyPrefix: SANDBOX_STORAGE_PREFIX,
               onComplete(evaluation) {
+                if (disposed) return
                 game.store.complete(CLUSTER_ONBOARDING_ID, [...CLUSTER_ONBOARDING_CARDS])
                 syncOnboardingStatus(`${evaluation.summary} Atlas cards marked practiced.`)
               },
