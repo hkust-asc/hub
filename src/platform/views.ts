@@ -13,6 +13,12 @@ import {
   CLUSTER_ONBOARDING_ID,
   clusterOnboardingMission,
 } from '../practice/cluster-onboarding-mission.ts'
+import type { MountedKernelArenaPage } from '../practice/kernel-arena.ts'
+import {
+  KERNEL_ROOFLINE_CARDS,
+  KERNEL_ROOFLINE_MISSION_ID,
+  KERNEL_ROOFLINE_TITLE,
+} from '../practice/kernel-arena-meta.ts'
 import { STAGE1_BENCH_MISSION_ID } from '../practice/stage1-bench-mission.ts'
 import type { MountedStage1BenchPage } from '../practice/stage1-bench-workbench.ts'
 import { Game } from '../practice/engine/game.ts'
@@ -30,7 +36,7 @@ import { renderWorkshopMaterialsLink, showResources } from './resources.ts'
 
 type Page = Extract<ParsedRoute, { view: 'learn' | 'practice' | 'weeks' | 'concept' | 'resources' }>
 let practice: PracticeDesk | undefined
-let activeSandbox: MountedClusterSandbox | MountedStage1BenchPage | null = null
+let activeSandbox: MountedClusterSandbox | MountedKernelArenaPage | MountedStage1BenchPage | null = null
 let sandboxLoadToken = 0
 
 function desk() { return practice ??= new PracticeDesk(new Game(browserStorage())) }
@@ -106,6 +112,12 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
           link('#practice/asc02-numa-roofline', `Practice · ${asc02NumaRooflineMission.title}`),
         ]
       : []),
+    ...(KERNEL_ROOFLINE_CARDS.some(key => conceptForAward(key) === e.id)
+      ? [
+          link('#practice/kernel-roofline', `Practice · ${KERNEL_ROOFLINE_TITLE}`),
+          link('#practice/kernels', 'Kernel Arena'),
+        ]
+      : []),
     ...weeks.filter(w => w.concepts.includes(e.id)).map(w => link(`#weeks/${w.id}`, w.title)),
   ]
   return `<article class="concept-sheet" data-tone="${e.tone}">
@@ -124,19 +136,28 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
 type WeekStageNum = '01' | '02' | '03' | '04'
 
 function sandboxPracticeMeta(id: SandboxPracticeId) {
-  return id === 'asc02-numa-roofline'
-    ? {
-        id,
-        numericId: ASC02_NUMA_MISSION_ID,
-        route: '#practice/asc02-numa-roofline',
-        title: asc02NumaRooflineMission.title,
-      }
-    : {
-        id,
-        numericId: CLUSTER_ONBOARDING_ID,
-        route: '#practice/cluster-onboarding',
-        title: clusterOnboardingMission.title,
-      }
+  if (id === 'asc02-numa-roofline') {
+    return {
+      id,
+      numericId: ASC02_NUMA_MISSION_ID,
+      route: '#practice/asc02-numa-roofline',
+      title: asc02NumaRooflineMission.title,
+    }
+  }
+  if (id === 'kernel-roofline') {
+    return {
+      id,
+      numericId: KERNEL_ROOFLINE_MISSION_ID,
+      route: '#practice/kernel-roofline',
+      title: KERNEL_ROOFLINE_TITLE,
+    }
+  }
+  return {
+    id,
+    numericId: CLUSTER_ONBOARDING_ID,
+    route: '#practice/cluster-onboarding',
+    title: clusterOnboardingMission.title,
+  }
 }
 
 function weekAwardableConcepts(w: WorkshopWeek): Set<string> {
@@ -146,7 +167,9 @@ function weekAwardableConcepts(w: WorkshopWeek): Set<string> {
   const fromSandboxes = (w.sandboxMissions ?? []).flatMap(sid =>
     sid === 'asc02-numa-roofline'
       ? ASC02_NUMA_CARDS.map(conceptForAward)
-      : CLUSTER_ONBOARDING_CARDS.map(conceptForAward),
+      : sid === 'kernel-roofline'
+        ? KERNEL_ROOFLINE_CARDS.map(conceptForAward)
+        : CLUSTER_ONBOARDING_CARDS.map(conceptForAward),
   )
   return new Set([...fromLevels, ...fromSandboxes])
 }
@@ -411,6 +434,21 @@ export function showPage(host: HTMLElement, route: Page, progress: LearningProgr
     if (route.sandbox) {
       const mode = route.sandbox
       const token = ++sandboxLoadToken
+      if (mode === 'kernels' || mode === 'kernel-roofline') {
+        host.innerHTML = '<div class="lesson-loading">Loading freestanding Wasm SIMD128 &amp; WebGPU kernel arena…</div>'
+        void import('../practice/kernel-arena.ts')
+          .then(({ mountKernelArenaPage }) => {
+            if (token !== sandboxLoadToken) return
+            activeSandbox = mountKernelArenaPage(host, mode, d.game)
+          })
+          .catch(error => {
+            console.error('Could not open Compute Kernel Arena', error)
+            if (token === sandboxLoadToken) {
+              host.textContent = 'This kernel arena could not be loaded. Reload to try again.'
+            }
+          })
+        return
+      }
       host.innerHTML = '<div class="lesson-loading">Loading simulated HPC4 cluster…</div>'
       void import('../practice/cluster-sandbox.ts')
         .then(({ mountClusterSandboxPage }) => {

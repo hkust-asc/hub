@@ -803,8 +803,15 @@ export function parseRoute(hash: string): ParsedRoute {
   const [head, tail, id] = cleaned.split('/')
   if (head === 'learn') return { view: 'learn' }
   if (head === 'sandbox') return { view: 'practice', sandbox: 'sandbox' }
+  if (head === 'kernels') return { view: 'practice', sandbox: 'kernels' }
   if (head === 'practice') {
-    if (tail === 'sandbox' || tail === 'cluster-onboarding' || tail === 'asc02-numa-roofline') {
+    if (
+      tail === 'sandbox' ||
+      tail === 'cluster-onboarding' ||
+      tail === 'asc02-numa-roofline' ||
+      tail === 'kernels' ||
+      tail === 'kernel-roofline'
+    ) {
       return { view: 'practice', sandbox: tail }
     }
     if (tail === 'asc02-numa') {
@@ -892,6 +899,12 @@ export function trailSnapshotForCurrent(
     }
     if (route.sandbox === 'asc02-numa-roofline') {
       return { route: '#practice/asc02-numa-roofline', label: 'ASC02 NUMA & Roofline', glyph: 'numa', tone: 'amber' }
+    }
+    if (route.sandbox === 'kernels') {
+      return { route: '#practice/kernels', label: 'Kernel Arena', glyph: 'cache-lines', tone: 'blue' }
+    }
+    if (route.sandbox === 'kernel-roofline') {
+      return { route: '#practice/kernel-roofline', label: 'GEMM Roofline Lab', glyph: 'cache-lines', tone: 'amber' }
     }
     return route.mission
       ? { route: `#practice/${route.mission}`, label: `Mission ${route.mission}`, glyph: 'linux-fs', tone: 'green' }

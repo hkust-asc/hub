@@ -20,7 +20,10 @@ export interface FieldQuest {
   linkLabel?: string
 }
 
-export type SandboxPracticeId = 'cluster-onboarding' | 'asc02-numa-roofline'
+export type SandboxPracticeId =
+  | 'cluster-onboarding'
+  | 'asc02-numa-roofline'
+  | 'kernel-roofline'
 
 export interface WorkshopWeek {
   id: string
@@ -74,11 +77,11 @@ export const practiceGroups: readonly PracticeGroup[] = [
     id: 'asc27-memory-numa',
     eyebrow: 'ASC02',
     title: 'Dual-socket NUMA, First-Touch & Roofline',
-    subtitle: 'Allocate a 64-core dual-socket node via Slurm, measure remote UPI stalls with numactl & perf stat, and unlock full 2-socket DDR5 bandwidth.',
+    subtitle: 'Lift DRAM slope B via dual-socket First-Touch + numactl, then push operational intensity I past Ridge Point I* with 48 KiB L1d tiling, Wasm SIMD128, and WebGPU.',
     weekId: 'asc27-memory-numa',
     tone: 'amber',
     missions: [],
-    sandboxMissions: ['asc02-numa-roofline'],
+    sandboxMissions: ['asc02-numa-roofline', 'kernel-roofline'],
   },
 ]
 
@@ -149,11 +152,11 @@ export const weeks: readonly WorkshopWeek[] = [
   {
     id: 'asc27-memory-numa',
     title: 'ASC02: Memory Wall, NUMA & Roofline',
-    description: 'See why Core 0 initialization traps arrays on one socket and starves half of a 64-core server over UPI, then diagnose local vs. remote DRAM ceilings with numactl, perf stat, and the Roofline model.',
+    description: 'See why Core 0 initialization traps arrays on one socket and starves half of a 64-core server over UPI, then master both Roofline levers: lifting DRAM bandwidth B via First-Touch and pushing operational intensity I past Ridge Point I* via L1d cache blocking & SIMD128.',
     source: 'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html',
     lessons: ['numa-first-touch'],
     missions: [],
-    sandboxMissions: ['asc02-numa-roofline'],
+    sandboxMissions: ['asc02-numa-roofline', 'kernel-roofline'],
     concepts: ['numa-locality', 'cache-locality', 'host-memory', 'cpu-sockets', 'hardware', 'slurm'],
     fieldHeading: 'Across your laptop & dual-socket Stage 1 lab',
     fieldLead: {

@@ -105,6 +105,7 @@ export function mountClusterSandboxPage(
             ${link('#lesson/first-job', 'Learn · First Job Submission')}
             ${link('#lesson/module-load', 'Learn · Module Load & PATH')}
             ${link('#lesson/numa-first-touch', 'Learn · First-Touch & NUMA')}
+            ${link('#practice/kernels', 'Kernel Arena')}
             ${link('#cluster', 'Inspect · HPC4 Cluster Map')}
           </div>
           <div class="cluster-sandbox-bar-actions">

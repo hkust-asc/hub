@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { SandboxSession } from '@malsuryc/sandbox'
+import { climbTheRooflineMission, createKernelSession } from '@malsuryc/sandbox/kernels'
 import { fallbackBackTarget, parseRoute, trailSnapshotForCurrent } from '../src/catalog.ts'
 import { conceptForAward } from '../src/platform/codex.ts'
 import { weeks } from '../src/platform/curriculum.ts'
@@ -13,9 +14,20 @@ import {
   clearAsc02NumaStorage,
 } from '../src/practice/asc02-numa-mission.ts'
 import { SANDBOX_STORAGE_PREFIX } from '../src/practice/cluster-onboarding-mission.ts'
+import {
+  KERNEL_ARENA_STORAGE_PREFIX,
+  KERNEL_ROOFLINE_CARDS,
+  KERNEL_ROOFLINE_MISSION_ID,
+  KERNEL_ROOFLINE_OBJECTIVE,
+  KERNEL_ROOFLINE_TITLE,
+  clearKernelArenaStorage,
+} from '../src/practice/kernel-arena-meta.ts'
 import { progressStore } from '../src/practice/engine/storage.ts'
 
-test('ASC02 week, numa-first-touch scenario, and asc02-numa-roofline routes parse and cross-link cleanly', () => {
+test('ASC02 week, numa-first-touch scenario, asc02-numa-roofline, and kernel-roofline routes parse and cross-link cleanly', () => {
+  assert.equal(KERNEL_ROOFLINE_TITLE, climbTheRooflineMission.title)
+  assert.equal(KERNEL_ROOFLINE_OBJECTIVE, climbTheRooflineMission.objective)
+
   const fullRoute = parseRoute('#practice/asc02-numa-roofline')
   assert.deepEqual(fullRoute, { view: 'practice', sandbox: 'asc02-numa-roofline' })
   assert.deepEqual(parseRoute('#practice/asc02-numa'), fullRoute)
@@ -25,19 +37,40 @@ test('ASC02 week, numa-first-touch scenario, and asc02-numa-roofline routes pars
   )
   assert.equal(fallbackBackTarget(fullRoute, {} as never)?.route, '#practice')
 
+  const kernelsRoute = parseRoute('#practice/kernels')
+  assert.deepEqual(kernelsRoute, { view: 'practice', sandbox: 'kernels' })
+  assert.deepEqual(parseRoute('#kernels'), kernelsRoute)
+  assert.equal(
+    trailSnapshotForCurrent(kernelsRoute, '#practice/kernels', {} as never)?.route,
+    '#practice/kernels',
+  )
+
+  const kernelMissionRoute = parseRoute('#practice/kernel-roofline')
+  assert.deepEqual(kernelMissionRoute, { view: 'practice', sandbox: 'kernel-roofline' })
+  assert.equal(
+    trailSnapshotForCurrent(kernelMissionRoute, '#practice/kernel-roofline', {} as never)?.route,
+    '#practice/kernel-roofline',
+  )
+
   const asc02Week = weeks.find(w => w.id === 'asc27-memory-numa')
   assert.ok(asc02Week)
   assert.equal(asc02Week.title, 'ASC02: Memory Wall, NUMA & Roofline')
   assert.deepEqual(asc02Week.lessons, ['numa-first-touch'])
-  assert.deepEqual(asc02Week.sandboxMissions, ['asc02-numa-roofline'])
+  assert.deepEqual(asc02Week.sandboxMissions, ['asc02-numa-roofline', 'kernel-roofline'])
 
   const hits = searchDestinations('numactl roofline')
   assert.ok(hits.some(item => item.route === '#practice/asc02-numa-roofline'))
+  assert.ok(searchDestinations('simd128 wgsl').some(item => item.route === '#practice/kernel-roofline'))
+  assert.ok(searchDestinations('simd128 wgsl').some(item => item.route === '#practice/kernels'))
   assert.ok(searchDestinations('first-touch numa').some(item => item.route === '#lesson/numa-first-touch'))
 
   const contBefore = lessonContinuation('numa-first-touch', { completedMissions: new Set() })
   assert.equal(contBefore.primary.route, '#practice/asc02-numa-roofline')
-  const contAfter = lessonContinuation('numa-first-touch', { completedMissions: new Set([ASC02_NUMA_MISSION_ID]) })
+  const contMid = lessonContinuation('numa-first-touch', { completedMissions: new Set([ASC02_NUMA_MISSION_ID]) })
+  assert.equal(contMid.primary.route, '#practice/kernel-roofline')
+  const contAfter = lessonContinuation('numa-first-touch', {
+    completedMissions: new Set([ASC02_NUMA_MISSION_ID, KERNEL_ROOFLINE_MISSION_ID]),
+  })
   assert.equal(contAfter.primary.route, '#practice/sandbox')
 })
 
@@ -155,4 +188,53 @@ perf stat -e cycles,instructions,cache-references,cache-misses,LLC-load-misses \
     },
   })
   assert.equal(fakeMap.size, 0)
+})
+
+test('climbTheRooflineMission and Cluster-to-Silicon gemm_bench execute freestanding Wasm SIMD128 and award cards', async () => {
+  const kernelSession = createKernelSession({
+    mission: climbTheRooflineMission,
+    warmupRuns: 1,
+    timedRuns: 5,
+    storageKeyPrefix: null,
+  })
+  await kernelSession.ready()
+
+  await kernelSession.run({ kernelId: 'naive_ijk', precision: 'f64', n: 256 })
+  await kernelSession.run({ kernelId: 'tiled_b32', precision: 'f64', n: 256, tileSize: 32 })
+  await kernelSession.run({ kernelId: 'tiled_b32', precision: 'f64', n: 256, tileSize: 128 })
+  await kernelSession.run({ kernelId: 'simd128', precision: 'f64', n: 256, tileSize: 32 })
+  await kernelSession.run({ kernelId: 'simd128', precision: 'f32', n: 256, tileSize: 32 })
+
+  const evaluation = kernelSession.evaluateMission()!
+  assert.equal(evaluation.completed, true, evaluation.summary)
+  assert.deepEqual(
+    evaluation.checkpoints.map(cp => cp.passed),
+    [true, true, true, true],
+  )
+  kernelSession.dispose()
+
+  const cluster = new SandboxSession({ slurmDelaysMs: { pending: 0, run: 0 } })
+  await cluster.ready()
+  const bridgeRun = await cluster.run('module load gcc/13.2 && srun -p cpu -c 4 gemm_bench -k simd128 --n 256')
+  assert.equal(bridgeRun.exitCode, 0, bridgeRun.stderr)
+  assert.match(bridgeRun.stdout, /backend=wasm32-simd128/)
+  assert.match(bridgeRun.stdout, /\[PASS\]/)
+  assert.equal(cluster.benchmarkRuns.at(-1)?.kernel, 'gemm')
+
+  const store = progressStore(undefined)
+  store.complete(KERNEL_ROOFLINE_MISSION_ID, [...KERNEL_ROOFLINE_CARDS])
+  assert.ok(store.state.completed.includes(KERNEL_ROOFLINE_MISSION_ID))
+  assert.deepEqual(KERNEL_ROOFLINE_CARDS.map(conceptForAward), ['cache-locality', 'hardware'])
+
+  const arenaStorage = new Map<string, string>([
+    [`${KERNEL_ARENA_STORAGE_PREFIX}:knobs`, '{}'],
+    [`${KERNEL_ARENA_STORAGE_PREFIX}:knobs:climb-the-roofline`, '{}'],
+    [`${KERNEL_ARENA_STORAGE_PREFIX}:wgsl:wgsl_naive`, 'code'],
+  ])
+  clearKernelArenaStorage({
+    removeItem(k) {
+      arenaStorage.delete(k)
+    },
+  })
+  assert.equal(arenaStorage.size, 0)
 })

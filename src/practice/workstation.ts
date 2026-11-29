@@ -11,6 +11,12 @@ import {
   clearClusterSandboxStorage,
   clusterOnboardingMission,
 } from './cluster-onboarding-mission.ts'
+import {
+  KERNEL_ROOFLINE_MISSION_ID,
+  KERNEL_ROOFLINE_OBJECTIVE,
+  KERNEL_ROOFLINE_TITLE,
+  clearKernelArenaStorage,
+} from './kernel-arena-meta.ts'
 import { clearStage1BenchStorage } from './stage1-bench-mission.ts'
 import { tokenize, xray } from './engine/shell.ts'
 import { conceptForAward } from '../platform/codex.ts'
@@ -117,13 +123,21 @@ export class PracticeDesk {
                 objective: asc02NumaRooflineMission.objective,
                 done: game.isComplete(ASC02_NUMA_MISSION_ID),
               }
-            : {
-                route: '#practice/cluster-onboarding',
-                kicker: 'Guided Sandbox Practice',
-                title: clusterOnboardingMission.title,
-                objective: clusterOnboardingMission.objective,
-                done: game.isComplete(CLUSTER_ONBOARDING_ID),
-              },
+            : sid === 'kernel-roofline'
+              ? {
+                  route: '#practice/kernel-roofline',
+                  kicker: 'Silicon Kernel Lab · Wasm SIMD128 & WebGPU',
+                  title: KERNEL_ROOFLINE_TITLE,
+                  objective: KERNEL_ROOFLINE_OBJECTIVE,
+                  done: game.isComplete(KERNEL_ROOFLINE_MISSION_ID),
+                }
+              : {
+                  route: '#practice/cluster-onboarding',
+                  kicker: 'Guided Sandbox Practice',
+                  title: clusterOnboardingMission.title,
+                  objective: clusterOnboardingMission.objective,
+                  done: game.isComplete(CLUSTER_ONBOARDING_ID),
+                },
         )
         const totalCount = groupMissions.length + sandboxItems.length
         const doneCount =
@@ -193,7 +207,15 @@ export class PracticeDesk {
               <span class="status-pill">Open lab</span>
             </div>
             <h3>${link('#practice/sandbox', 'Cluster Sandbox')}</h3>
-            <p>Unscripted access to <code>login01</code>, <code>gpu01</code> (4× NVIDIA A30), <code>cpu01</code>, Slurm queues, Lmod modules, <code>srun --pty /bin/bash</code>, and shared <code>/home</code> + <code>/scratch</code> mounts.</p>
+            <p>Unscripted access to <code>login01</code>, <code>gpu01</code> (4× NVIDIA A30), <code>cpu01</code>, Slurm queues, Lmod modules, <code>gemm_bench</code>, <code>srun --pty /bin/bash</code>, and shared <code>/home</code> + <code>/scratch</code> mounts.</p>
+          </article>
+          <article class="mode-card" data-tone="blue" data-status="available">
+            <div class="mode-card-top">
+              <span class="mode-meta">Real Silicon · Wasm SIMD128 &amp; WebGPU</span>
+              <span class="status-pill">Open lab</span>
+            </div>
+            <h3>${link('#practice/kernels', 'Compute Kernel Arena')}</h3>
+            <p>Benchmark freestanding <code>wasm32+simd128</code> GEMM loops, explore <code>48 KiB</code> L1d tile spills, and live-edit WebGPU <code>WGSL</code> shaders on your own laptop silicon.</p>
           </article>
         </div>
       </section>`
@@ -223,6 +245,7 @@ export class PracticeDesk {
         const store = browserStorage()
         clearClusterSandboxStorage(store)
         clearAsc02NumaStorage(store)
+        clearKernelArenaStorage(store)
         clearStage1BenchStorage(store)
         this.session = undefined
         index.replaceWith(this.view())

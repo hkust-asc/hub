@@ -915,6 +915,8 @@ async function cmdDrive(
         await cdp.send('Page.navigate', { url: `${meta.url}/${route}` })
         if (route.startsWith('#lesson/')) {
           await cdp.waitFor(`document.querySelector('.stage-workbench') !== null`)
+        } else if (route === '#practice/kernels' || route === '#practice/kernel-roofline' || route === '#kernels') {
+          await cdp.waitFor(`document.querySelector('.ka-shell') !== null`)
         } else if (
           route === '#practice/sandbox' ||
           route === '#practice/cluster-onboarding' ||
@@ -923,7 +925,7 @@ async function cmdDrive(
         ) {
           await cdp.waitFor(`document.querySelector('.sb-workbench') !== null`)
         } else if (route.startsWith('#practice/')) {
-          await cdp.waitFor(`document.querySelector('.terminal-form, .sb-workbench, [data-verdict-choice], [data-unlock-now]') !== null`)
+          await cdp.waitFor(`document.querySelector('.terminal-form, .sb-workbench, .ka-shell, [data-verdict-choice], [data-unlock-now]') !== null`)
         } else if (route === '#resources') {
           await cdp.waitFor(`document.getElementById('resource-search') !== null`)
         } else if (route.startsWith('#resources/')) {

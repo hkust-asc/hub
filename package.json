@@ -19,5 +19,9 @@
     "@fontsource/ibm-plex-sans": "^5.3.0",
     "@malsuryc/sandbox": "github:malsuryc/sandbox",
     "lucide": "^1.57.0"
+  },
+  "overrides": {
+    "guarded-fetch": "^0.3.0",
+    "undici": "^7.30.1"
   }
 }
