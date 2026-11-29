@@ -16,6 +16,7 @@ import { evaluateJobStep, jobStageSpec, jobSteps } from '../src/first-job/story.
 import { evaluateGpuStep, gpuSteps } from '../src/host-to-gpu/story.ts'
 import { evaluateFsStep, fsStageSpec, fsSteps } from '../src/linux-fs/story.ts'
 import { evaluateModuleStep, moduleStageSpec, moduleSteps } from '../src/module-load/story.ts'
+import { evaluateNumaFrame, numaStageSpec, numaSteps } from '../src/numa-first-touch/story.ts'
 import { evaluateSshStep, sshStageSpec, sshSteps } from '../src/ssh-tmux/story.ts'
 import { evaluateStreamStep, streamStageSpec, streamSteps } from '../src/streams/story.ts'
 import { planCameraViewBox, validateStageSpec } from '../src/stage/layout.ts'
@@ -106,6 +107,39 @@ test('every schematic and 2.5D stage spec has non-overlapping bounds and valid w
 
   const cacheIssues = validateStageSpec(cacheStageSpec, cacheSteps.length, ['ijk', 'ikj'])
   assert.deepEqual(cacheIssues, [], `Layout issues in cache-lines: ${cacheIssues.join('; ')}`)
+
+  const numaIssues = validateStageSpec(numaStageSpec, numaSteps.length, ['serial', 'parallel'])
+  assert.deepEqual(numaIssues, [], `Layout issues in numa-first-touch: ${numaIssues.join('; ')}`)
+})
+
+test('numa-first-touch scenario contrasts serial Core 0 page trap and UPI stalls against parallel first-touch + close', () => {
+  assert.deepEqual(parseRoute('#lesson/numa-first-touch'), { view: 'lesson', lesson: 'numa-first-touch' })
+  assert.deepEqual(parseRoute('#lesson/numa-first-touch/4'), { view: 'lesson', lesson: 'numa-first-touch', step: 4 })
+
+  // Step 1: serial init faults only Node 0; parallel init faults both Node 0 and Node 1
+  const serialInit = evaluateNumaFrame(0, 1, 'serial', false)
+  const parallelInit = evaluateNumaFrame(0, 1, 'parallel', false)
+  assert.equal(serialInit.wires['init-0'].visible, true)
+  assert.equal(serialInit.wires['init-1'].visible, false)
+  assert.equal(parallelInit.wires['init-0'].visible, true)
+  assert.equal(parallelInit.wires['init-1'].visible, true)
+
+  // Step 2: 64T compute shows cross-socket UPI fault under serial init and dual local DDR5 streams under parallel init
+  const serialCompute = evaluateNumaFrame(1, 1, 'serial', false)
+  const parallelCompute = evaluateNumaFrame(1, 1, 'parallel', false)
+  assert.equal(serialCompute.wires['upi-0-to-1'].visible, true)
+  assert.equal(serialCompute.wires['upi-0-to-1'].faultMark, true)
+  assert.equal(serialCompute.wires['local-1'].visible, false)
+  assert.equal(parallelCompute.wires['upi-0-to-1'].visible, false)
+  assert.equal(parallelCompute.wires['local-0'].visible, true)
+  assert.equal(parallelCompute.wires['local-1'].visible, true)
+
+  // Step 3: numactl remote (--membind=1) triggers upi-1-to-0; local (--membind=0) keeps local-0
+  const remoteProbe = evaluateNumaFrame(2, 1, 'serial', true)
+  const localProbe = evaluateNumaFrame(2, 1, 'parallel', true)
+  assert.equal(remoteProbe.wires['upi-1-to-0'].visible, true)
+  assert.equal(localProbe.wires['local-0'].visible, true)
+  assert.equal(localProbe.wires['upi-1-to-0'].visible, false)
 })
 
 test('cache-lines scenario contrasts stride-N column misses (ijk) against unit-stride L1 reuse (ikj)', () => {

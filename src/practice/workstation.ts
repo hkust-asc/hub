@@ -2,6 +2,11 @@ import type { Game } from './engine/game.ts'
 import type { Level } from './engine/levels/index.ts'
 import { getEntry } from '../catalog.ts'
 import {
+  ASC02_NUMA_MISSION_ID,
+  asc02NumaRooflineMission,
+  clearAsc02NumaStorage,
+} from './asc02-numa-mission.ts'
+import {
   CLUSTER_ONBOARDING_ID,
   clearClusterSandboxStorage,
   clusterOnboardingMission,
@@ -103,9 +108,45 @@ export class PracticeDesk {
         const groupMissions = group.missions
           .map(missionId => game.levels.find(m => m.id === missionId))
           .filter((m): m is (typeof game.levels)[number] => Boolean(m))
-        const doneCount = groupMissions.filter(m => game.isComplete(m.id)).length
-        const pct = groupMissions.length ? Math.round((doneCount / groupMissions.length) * 100) : 0
+        const sandboxItems = (group.sandboxMissions ?? []).map(sid =>
+          sid === 'asc02-numa-roofline'
+            ? {
+                route: '#practice/asc02-numa-roofline',
+                kicker: 'Dual-Socket Sandbox Lab',
+                title: asc02NumaRooflineMission.title,
+                objective: asc02NumaRooflineMission.objective,
+                done: game.isComplete(ASC02_NUMA_MISSION_ID),
+              }
+            : {
+                route: '#practice/cluster-onboarding',
+                kicker: 'Guided Sandbox Practice',
+                title: clusterOnboardingMission.title,
+                objective: clusterOnboardingMission.objective,
+                done: game.isComplete(CLUSTER_ONBOARDING_ID),
+              },
+        )
+        const totalCount = groupMissions.length + sandboxItems.length
+        const doneCount =
+          groupMissions.filter(m => game.isComplete(m.id)).length +
+          sandboxItems.filter(s => s.done).length
+        const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0
         const weekBrief = group.weekId ? link(`#weeks/${group.weekId}`, `${group.eyebrow} brief →`) : ''
+        const levelCards = groupMissions.map(m => {
+          const done = game.isComplete(m.id)
+          const unlocked = game.isUnlocked(m.id)
+          const status = done ? 'complete' : unlocked ? 'available' : 'locked'
+          const label = done ? 'Complete ✓' : unlocked ? 'Available' : 'Locked'
+          return `<article class="mode-card" data-tone="${group.tone}" data-status="${status}">
+            <div class="mode-card-top"><span class="mode-meta">Mission ${m.id}</span><span class="status-pill${done ? ' is-done' : !unlocked ? ' is-locked' : ''}">${label}</span></div>
+            <h3>${link(`#practice/${m.id}`, m.title)}</h3><p>${esc(m.objective)}</p></article>`
+        })
+        const sandboxCards = sandboxItems.map(s => {
+          const status = s.done ? 'complete' : 'available'
+          const label = s.done ? 'Complete ✓' : 'Available'
+          return `<article class="mode-card" data-tone="${group.tone}" data-status="${status}">
+            <div class="mode-card-top"><span class="mode-meta">${esc(s.kicker)}</span><span class="status-pill${s.done ? ' is-done' : ''}">${label}</span></div>
+            <h3>${link(s.route, s.title)}</h3><p>${esc(s.objective)}</p></article>`
+        })
         return `<section class="practice-group" data-group="${esc(group.id)}" data-tone="${group.tone}">
           <header class="practice-group-head">
             <div class="practice-group-title">
@@ -114,20 +155,12 @@ export class PracticeDesk {
               <p class="practice-group-sub">${esc(group.subtitle)}</p>
             </div>
             <div class="practice-group-stats">
-              <span class="mode-meta">${doneCount} / ${groupMissions.length} missions complete</span>
+              <span class="mode-meta">${doneCount} / ${totalCount} missions complete</span>
               <div class="progress-rail" aria-hidden="true"><span style="width: ${pct}%"></span></div>
               ${weekBrief}
             </div>
           </header>
-          <div class="mode-grid">${groupMissions.map(m => {
-            const done = game.isComplete(m.id)
-            const unlocked = game.isUnlocked(m.id)
-            const status = done ? 'complete' : unlocked ? 'available' : 'locked'
-            const label = done ? 'Complete ✓' : unlocked ? 'Available' : 'Locked'
-            return `<article class="mode-card" data-tone="${group.tone}" data-status="${status}">
-              <div class="mode-card-top"><span class="mode-meta">Mission ${m.id}</span><span class="status-pill${done ? ' is-done' : !unlocked ? ' is-locked' : ''}">${label}</span></div>
-              <h3>${link(`#practice/${m.id}`, m.title)}</h3><p>${esc(m.objective)}</p></article>`
-          }).join('')}</div>
+          <div class="mode-grid">${[...levelCards, ...sandboxCards].join('')}</div>
         </section>`
       }).join('')
 
@@ -189,6 +222,7 @@ export class PracticeDesk {
         game.reset()
         const store = browserStorage()
         clearClusterSandboxStorage(store)
+        clearAsc02NumaStorage(store)
         clearStage1BenchStorage(store)
         this.session = undefined
         index.replaceWith(this.view())

@@ -7,6 +7,7 @@ import { jobStageSpec, jobSteps } from '../src/first-job/story.ts'
 import { createLayout } from '../src/layout.ts'
 import { fsStageSpec, fsSteps } from '../src/linux-fs/story.ts'
 import { moduleStageSpec, moduleSteps } from '../src/module-load/story.ts'
+import { numaStageSpec, numaSteps } from '../src/numa-first-touch/story.ts'
 import { conceptNeighbors, lessonContinuation } from '../src/platform/links.ts'
 import { LearningProgress, stepBookmarkPosition } from '../src/platform/progress.ts'
 import { renderConceptSheet, renderWeekView } from '../src/platform/views.ts'
@@ -26,6 +27,7 @@ const allLessons: readonly LessonId[] = [
   'module-load',
   'host-to-gpu',
   'cache-lines',
+  'numa-first-touch',
 ]
 
 test('stage rail navigation labels next steps and replaces final-step dead ends with valid continuations', () => {
@@ -99,6 +101,7 @@ test('spotlight halos stay strictly inside SVG viewBox bounds across every scena
     { spec: jobStageSpec, steps: jobSteps.length, variants: ['default'] },
     { spec: moduleStageSpec, steps: moduleSteps.length, variants: ['default'] },
     { spec: cacheStageSpec, steps: cacheSteps.length, variants: ['ijk', 'ikj'] },
+    { spec: numaStageSpec, steps: numaSteps.length, variants: ['serial', 'parallel'] },
   ] as const
 
   for (const { spec, steps, variants } of suites) {

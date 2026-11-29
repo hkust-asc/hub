@@ -1,6 +1,6 @@
 import type { MissionSpec } from '@malsuryc/sandbox'
 
-export type ClusterSandboxRoute = 'sandbox' | 'cluster-onboarding'
+export type ClusterSandboxRoute = 'sandbox' | 'cluster-onboarding' | 'asc02-numa-roofline'
 
 /** Reserved numeric ID in ProgressStore.completed so existing Progress schema stays unchanged. */
 export const CLUSTER_ONBOARDING_ID = 101
@@ -28,7 +28,7 @@ export const CLUSTER_SANDBOX_STARTERS: readonly string[] = [
  * Splits a shell command line on unquoted `;`, `&&`, `||`, `|`, and `&`,
  * tokenizes each simple command, and strips leading `env` / `KEY=VALUE` prefixes.
  */
-function parseInvokedCommands(commandLine: string): string[][] {
+export function parseInvokedCommands(commandLine: string): string[][] {
   const segments: string[][] = []
   let current: string[] = []
   let token = ''

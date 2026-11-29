@@ -47,6 +47,7 @@ const lessonLoaders: Record<LessonId, () => Promise<{ lesson: StageScenarioOptio
   'first-job': () => import('./first-job/player'),
   'module-load': () => import('./module-load/player'),
   'cache-lines': () => import('./cache-lines/player'),
+  'numa-first-touch': () => import('./numa-first-touch/player'),
 }
 
 const app = document.querySelector<HTMLDivElement>('#app')!

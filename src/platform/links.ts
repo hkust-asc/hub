@@ -2,6 +2,9 @@ import { entries, entriesForCategory, getCategory, getEntry, routeForEntry, rout
 import type { CategoryDef, EntryDef, LessonId } from '../catalog.ts'
 import type { StageContinuation, StageContinuationLink } from '../stage/types.ts'
 import {
+  ASC02_NUMA_MISSION_ID,
+} from '../practice/asc02-numa-mission.ts'
+import {
   CLUSTER_ONBOARDING_ID,
 } from '../practice/cluster-onboarding-mission.ts'
 import { missionLessons, weeks } from './curriculum.ts'
@@ -25,6 +28,7 @@ const lessonReferences: Partial<Record<LessonId, string[]>> = {
   'module-load': ['path', 'environment'],
   'ssh-tmux': ['signals'],
   'cache-lines': ['cache-locality', 'host-memory', 'cpu-sockets'],
+  'numa-first-touch': ['numa-locality', 'cache-locality', 'cpu-sockets', 'host-memory'],
 }
 
 export function conceptsForLesson(id: LessonId) {
@@ -41,6 +45,10 @@ const sandboxLessonLinks: Partial<Record<LessonId, readonly { route: string; lab
   ],
   'module-load': [
     { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
+    { route: '#practice/sandbox', label: 'Cluster Sandbox' },
+  ],
+  'numa-first-touch': [
+    { route: '#practice/asc02-numa-roofline', label: 'Practice · ASC02 NUMA & Roofline' },
     { route: '#practice/sandbox', label: 'Cluster Sandbox' },
   ],
 }
@@ -122,6 +130,40 @@ export function lessonContinuation(
         ? {
             route: '#practice/cluster-onboarding',
             label: 'Practice · Cluster Onboarding',
+            kind: 'practice',
+          }
+        : {
+            route: '#practice/sandbox',
+            label: 'Cluster Sandbox',
+            kind: 'practice',
+          },
+    )
+    if (nextScenario) {
+      secondary.push({
+        route: routeForEntry(nextScenario)!,
+        label: `Next: ${nextScenario.shortTitle}`,
+        kind: 'lesson',
+      })
+    }
+  } else if (id === 'numa-first-touch') {
+    const asc02Done = options.completedMissions?.has(ASC02_NUMA_MISSION_ID) ?? false
+    kicker = 'Up next · Dual-socket NUMA & Roofline lab'
+    primary = asc02Done
+      ? {
+          route: '#practice/sandbox',
+          label: 'Open Cluster Sandbox',
+          kind: 'practice',
+        }
+      : {
+          route: '#practice/asc02-numa-roofline',
+          label: 'Practice · ASC02 NUMA & Roofline',
+          kind: 'practice',
+        }
+    secondary.push(
+      asc02Done
+        ? {
+            route: '#practice/asc02-numa-roofline',
+            label: 'Practice · ASC02 NUMA & Roofline',
             kind: 'practice',
           }
         : {

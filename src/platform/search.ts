@@ -1,4 +1,5 @@
 import { categories, entries, routeForEntry } from '../catalog.ts'
+import { ASC02_NUMA_CARDS, asc02NumaRooflineMission } from '../practice/asc02-numa-mission.ts'
 import { clusterOnboardingMission, CLUSTER_ONBOARDING_CARDS } from '../practice/cluster-onboarding-mission.ts'
 import { levels } from '../practice/engine/levels/index.ts'
 import { weeks } from './curriculum.ts'
@@ -20,6 +21,12 @@ const destinations: Destination[] = [
     title: clusterOnboardingMission.title,
     kind: 'Practice · Cluster Sandbox',
     words: `${clusterOnboardingMission.objective} sinfo sbatch srun sacct lmod scratch gpu-a30 ${CLUSTER_ONBOARDING_CARDS.join(' ')}`,
+  },
+  {
+    route: '#practice/asc02-numa-roofline',
+    title: asc02NumaRooflineMission.title,
+    kind: 'Practice · ASC02 Sandbox',
+    words: `${asc02NumaRooflineMission.objective} asc02 numa first-touch numactl perf stat stream stencil roofline omp_proc_bind upi ${ASC02_NUMA_CARDS.join(' ')}`,
   },
   {
     route: '#practice/sandbox',

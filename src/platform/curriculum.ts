@@ -20,6 +20,8 @@ export interface FieldQuest {
   linkLabel?: string
 }
 
+export type SandboxPracticeId = 'cluster-onboarding' | 'asc02-numa-roofline'
+
 export interface WorkshopWeek {
   id: string
   title: string
@@ -27,6 +29,7 @@ export interface WorkshopWeek {
   source: string
   lessons: LessonId[]
   missions: number[]
+  sandboxMissions?: readonly SandboxPracticeId[]
   concepts: string[]
   quests: FieldQuest[]
   fieldHeading?: string
@@ -45,6 +48,7 @@ export interface PracticeGroup {
   weekId?: string
   tone: 'blue' | 'green' | 'amber' | 'slate'
   missions: readonly number[]
+  sandboxMissions?: readonly SandboxPracticeId[]
 }
 
 export const practiceGroups: readonly PracticeGroup[] = [
@@ -65,6 +69,16 @@ export const practiceGroups: readonly PracticeGroup[] = [
     weekId: 'asc27-first-principles',
     tone: 'amber',
     missions: [5, 6],
+  },
+  {
+    id: 'asc27-memory-numa',
+    eyebrow: 'ASC02',
+    title: 'Dual-socket NUMA, First-Touch & Roofline',
+    subtitle: 'Allocate a 64-core dual-socket node via Slurm, measure remote UPI stalls with numactl & perf stat, and unlock full 2-socket DDR5 bandwidth.',
+    weekId: 'asc27-memory-numa',
+    tone: 'amber',
+    missions: [],
+    sandboxMissions: ['asc02-numa-roofline'],
   },
 ]
 
@@ -129,6 +143,51 @@ export const weeks: readonly WorkshopWeek[] = [
         linkLabel: 'Check Stage 1 roadmap ↗',
         detail: 'Before trusting AI-generated C kernels or optimization flags, verify fast-math has not broken precision by checking max elementwise error against a naive FP64 reference.',
         example: './gemm_o3 --order ikj --verify-fp64',
+      },
+    ],
+  },
+  {
+    id: 'asc27-memory-numa',
+    title: 'ASC02: Memory Wall, NUMA & Roofline',
+    description: 'See why Core 0 initialization traps arrays on one socket and starves half of a 64-core server over UPI, then diagnose local vs. remote DRAM ceilings with numactl, perf stat, and the Roofline model.',
+    source: 'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html',
+    lessons: ['numa-first-touch'],
+    missions: [],
+    sandboxMissions: ['asc02-numa-roofline'],
+    concepts: ['numa-locality', 'cache-locality', 'host-memory', 'cpu-sockets', 'hardware', 'slurm'],
+    fieldHeading: 'Across your laptop & dual-socket Stage 1 lab',
+    fieldLead: {
+      before: 'Follow the ',
+      linkText: 'ASC27 Stage 1 foundations notes',
+      after: ' for M02 latency/bandwidth equations and the M04 Roofline derivation. Laptop students without a dual-socket server can complete the 2-socket numactl + Roofline check directly in the ASC02 browser lab.',
+    },
+    quests: [
+      {
+        id: 'llc-stencil',
+        title: 'Profile a 2D 5-point stencil past LLC with perf stat',
+        anchor: 'cache',
+        href: 'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html#cache',
+        linkLabel: 'Open M02 locality notes ↗',
+        detail: 'Size a 4096×4096 FP64 Jacobi grid (~268 MiB > L3 cache) and record cycles, instructions, cache-misses, and LLC-load-misses before tuning.',
+        example: 'perf stat -e cycles,instructions,cache-references,cache-misses,LLC-load-misses ./stencil 4096',
+      },
+      {
+        id: 'numa-distance',
+        title: 'Compare local (--membind=0) vs. remote (--membind=1) NUMA bandwidth',
+        anchor: 'numa',
+        href: 'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html',
+        linkLabel: 'Open Stage 1 NUMA guide ↗',
+        detail: 'Log numactl --hardware distances (10 vs. 21) on a dual-socket node (or the ASC02 browser lab) and time local vs. cross-socket UPI reads.',
+        example: 'numactl --cpunodebind=0 --membind=1 ./stencil 4096',
+      },
+      {
+        id: 'roofline-plot',
+        title: 'Measure STREAM Triad B and plot stencil (I, R) on the Roofline',
+        anchor: 'roofline',
+        href: 'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html',
+        linkLabel: 'Open M04 Roofline explorer ↗',
+        detail: 'Fix parallel First-Touch initialization with OMP_PROC_BIND=close, measure 2-socket STREAM Triad GB/s, and verify R = B · I at I = 0.25 FLOP/B.',
+        example: 'OMP_NUM_THREADS=64 OMP_PROC_BIND=close OMP_PLACES=cores ./stencil --n 4096 --init parallel',
       },
     ],
   },
