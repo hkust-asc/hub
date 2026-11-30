@@ -19,7 +19,7 @@ import {
   pushTrail,
   trailSnapshotForCurrent,
 } from '../src/catalog.ts'
-import { clusterTopics, topics } from '../src/model.ts'
+import { ascHpcTopics, clusterTopics, topics } from '../src/model.ts'
 import { codex, conceptForAward } from '../src/platform/codex.ts'
 import { missionLessons, weeks } from '../src/platform/curriculum.ts'
 import { conceptsForLesson } from '../src/platform/links.ts'
@@ -71,6 +71,10 @@ test('canonical route graph enumerates every mode, hub, concept, scene, topic, s
     const route = topicId === 'a30' ? '#cluster' : `#cluster/${topicId}`
     assert.ok(graph.nodeMap.has(route), `Missing cluster route ${route}`)
   }
+  for (const topicId of Object.keys(ascHpcTopics)) {
+    const route = topicId === 'cn02' ? '#asc-hpc' : `#asc-hpc/${topicId}`
+    assert.ok(graph.nodeMap.has(route), `Missing ASC-HPC route ${route}`)
+  }
   for (const topicId of Object.keys(topics)) {
     const route = topicId === 'gpu' ? '#a30' : `#a30/${topicId}`
     assert.ok(graph.nodeMap.has(route), `Missing A30 route ${route}`)
@@ -106,6 +110,15 @@ test('Think Back trail and pruneTrailForDestination prevent self-loops even afte
   const fallback = fallbackBackTarget(parsedStart, stateForRoute(parsedStart))
   assert.equal(fallback?.route, '#atlas/interconnect')
   assert.equal(canonicalizeParsedRoute(parseRoute(fallback!.route)), '#atlas/interconnect')
+
+  // Same self-loop protection holds on the ASC-HPC transfer profile (#asc-hpc/head -> #asc-hpc -> #asc-hpc/head)
+  const ascStart = '#asc-hpc/head'
+  const parsedAscStart = parseRoute(ascStart)
+  let ascTrail = pushTrail([], trailSnapshotForCurrent(parsedAscStart, ascStart, stateForRoute(parsedAscStart)), '#asc-hpc')
+  assert.equal(ascTrail.at(-1)?.route, '#asc-hpc/head')
+  ascTrail = pruneTrailForDestination(ascTrail, '#asc-hpc/head')
+  assert.equal(ascTrail.length, 0)
+  assert.equal(fallbackBackTarget(parsedAscStart, stateForRoute(parsedAscStart))?.route, '#atlas/nodes')
 })
 
 test('bidirectional lesson <-> concept and mission <-> concept contracts hold across catalog, codex, and curriculum', () => {

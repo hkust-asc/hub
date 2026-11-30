@@ -10,14 +10,17 @@ import {
   pushTrail,
 } from '../src/catalog.ts'
 import { createIsoProjector } from '../src/iso.ts'
-import { initialState, transferPath, updateState } from '../src/model.ts'
+import { ascHpcTopics, hardwareProfiles, initialState, transferPath, updateState } from '../src/model.ts'
+import { createAscHpcScene } from '../src/scene.ts'
 import { evaluateCacheFrame, cacheStageSpec, cacheSteps } from '../src/cache-lines/story.ts'
 import { evaluateTilingFrame, tilingStageSpec, tilingSteps } from '../src/cache-tiling/story.ts'
 import { evaluateJobStep, jobStageSpec, jobSteps } from '../src/first-job/story.ts'
 import { evaluateGpuStep, gpuSteps } from '../src/host-to-gpu/story.ts'
 import { evaluateFsStep, fsStageSpec, fsSteps } from '../src/linux-fs/story.ts'
 import { evaluateModuleStep, moduleStageSpec, moduleSteps } from '../src/module-load/story.ts'
+import { evaluateMultiGpuStep, multiGpuStageSpec, multiGpuSteps } from '../src/multi-gpu/story.ts'
 import { evaluateNumaFrame, numaStageSpec, numaSteps } from '../src/numa-first-touch/story.ts'
+import { evaluateScalingStep, scalingStageSpec, scalingSteps } from '../src/scaling/story.ts'
 import { evaluateScratchIoFrame, scratchIoStageSpec, scratchIoSteps } from '../src/scratch-io/story.ts'
 import { evaluateSshStep, sshStageSpec, sshSteps } from '../src/ssh-tmux/story.ts'
 import { evaluateStreamStep, streamStageSpec, streamSteps } from '../src/streams/story.ts'
@@ -70,6 +73,22 @@ test('browsing node components, software subjects, and overview is one coherent 
   assert.equal(overview.clusterSelected, 'a30')
   const returned = updateState(overview, { type: 'browse', scene: 'a30' })
   assert.equal(returned.selected, 'numa')
+
+  // Browsing ASC-HPC teaching profile selects default cn02 or requested topic and keeps privacy boundary clean
+  const ascDefault = updateState(returned, { type: 'browse', scene: 'asc-hpc' })
+  assert.equal(ascDefault.scene, 'asc-hpc')
+  assert.equal(ascDefault.ascSelected, 'cn02')
+  const ascPower = updateState(ascDefault, { type: 'asc-select', topic: 'volta-power' })
+  assert.equal(ascPower.ascSelected, 'volta-power')
+  assert.equal(activeEntryForState(parseRoute('#asc-hpc'), ascDefault)?.id, 'asc-hpc')
+  assert.equal(activeEntryForState(parseRoute('#asc-hpc/volta-power'), ascPower)?.id, 'gpu-device')
+
+  const ascSvg = createAscHpcScene()
+  for (const topicId of Object.keys(ascHpcTopics)) {
+    assert.match(ascSvg, new RegExp(`data-asc-topic="${topicId}"`), `Missing SVG subject ${topicId}`)
+  }
+  const serializedAsc = `${ascSvg} ${JSON.stringify(ascHpcTopics)} ${JSON.stringify(hardwareProfiles['asc-hpc'])}`
+  assert.doesNotMatch(serializedAsc, /\b(?:10|192\.168|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d+\.\d+\b|:\d{4,5}\b|\.ts\.net\b/i)
 })
 
 test('shared isometric projector preserves 2:1 orthographic ratio and back-to-front depth order', () => {
@@ -118,6 +137,68 @@ test('every schematic and 2.5D stage spec has non-overlapping bounds and valid w
 
   const scratchIoIssues = validateStageSpec(scratchIoStageSpec, scratchIoSteps.length, ['home-dump', 'scratch-stream'])
   assert.deepEqual(scratchIoIssues, [], `Layout issues in scratch-io: ${scratchIoIssues.join('; ')}`)
+
+  const multiGpuIssues = validateStageSpec(multiGpuStageSpec, multiGpuSteps.length, ['cn02', 'cn01'])
+  assert.deepEqual(multiGpuIssues, [], `Layout issues in multi-gpu: ${multiGpuIssues.join('; ')}`)
+
+  const scalingIssues = validateStageSpec(scalingStageSpec, scalingSteps.length, ['cap150', 'tdp300'])
+  assert.deepEqual(scalingIssues, [], `Layout issues in scaling: ${scalingIssues.join('; ')}`)
+})
+
+test('multi-gpu and scaling scenarios reflect measured PHB rates, 150W power caps, and scaling knees', () => {
+  assert.deepEqual(parseRoute('#lesson/multi-gpu'), { view: 'lesson', lesson: 'multi-gpu' })
+  assert.deepEqual(parseRoute('#lesson/scaling'), { view: 'lesson', lesson: 'scaling' })
+
+  // multi-gpu: Step 1 contrasts cn01 (3.29 GB/s) vs cn02 (6.59 GB/s); Step 2 fixes rank collision; Step 4 activates RoCE
+  const cn01Topo = evaluateMultiGpuStep(0, 1, 'cn01', false)
+  const cn02Topo = evaluateMultiGpuStep(0, 1, 'cn02', false)
+  assert.match(cn01Topo.entities['phb-bus'].badge ?? '', /3\.29 GB\/s/)
+  assert.match(cn02Topo.entities['phb-bus'].badge ?? '', /6\.59 GB\/s/)
+
+  const rankCollide = evaluateMultiGpuStep(1, 0.2, 'cn02', false)
+  const rankBound = evaluateMultiGpuStep(1, 1, 'cn02', false)
+  assert.equal(rankCollide.wires['rank-collide'].visible, true)
+  assert.equal(rankCollide.wires['rank-collide'].faultMark, true)
+  assert.equal(rankBound.wires['rank0-bind'].visible, true)
+  assert.equal(rankBound.wires['rank1-bind'].visible, true)
+
+  const roceStep = evaluateMultiGpuStep(3, 1, 'cn02', false)
+  assert.equal(roceStep.wires['node0-roce'].visible, true)
+  assert.equal(roceStep.wires['roce-node1'].visible, true)
+
+  // scaling: Step 1 keeps 778 GB/s HBM2 unthrottled; Step 2 contrasts 150W cap vs 300W TDP; Step 4 shows strong-scaling fault
+  const mem150 = evaluateScalingStep(0, 1, 'cap150', false)
+  assert.equal(mem150.entities.hbm2.badge, '778 GB/s')
+  assert.equal(mem150.wires['power-clamp'].visible, false)
+
+  const comp150 = evaluateScalingStep(1, 1, 'cap150', false)
+  const comp300 = evaluateScalingStep(1, 1, 'tdp300', false)
+  assert.equal(comp150.entities['power-cap'].badge, '150 W ACTIVE')
+  assert.equal(comp300.entities['power-cap'].badge, '300 W TDP')
+
+  const knee = evaluateScalingStep(3, 1, 'cap150', false)
+  assert.equal(knee.wires['scale-feedback'].faultMark, true)
+
+  const portStep = evaluateScalingStep(2, 1, 'cap150', false)
+  assert.match(portStep.panel?.command ?? '', /including_emulation=False/)
+
+  // Every mid-beat packet ID emitted by multi-gpu and scaling must be declared in maxPackets
+  const multiDeclared = new Set(multiGpuStageSpec.maxPackets ?? [])
+  for (let step = 0; step < multiGpuSteps.length; step++) {
+    for (const variant of ['cn02', 'cn01'] as const) {
+      for (const pkt of evaluateMultiGpuStep(step, 0.35, variant, false).packets ?? []) {
+        assert.ok(multiDeclared.has(pkt.id), `multi-gpu step ${step} packet '${pkt.id}' missing from maxPackets`)
+      }
+    }
+  }
+  const scalingDeclared = new Set(scalingStageSpec.maxPackets ?? [])
+  for (let step = 0; step < scalingSteps.length; step++) {
+    for (const variant of ['cap150', 'tdp300'] as const) {
+      for (const pkt of evaluateScalingStep(step, 0.3, variant, false).packets ?? []) {
+        assert.ok(scalingDeclared.has(pkt.id), `scaling step ${step} packet '${pkt.id}' missing from maxPackets`)
+      }
+    }
+  }
 })
 
 test('scratch-io scenario contrasts /home 1,000-shard metadata stalls and 50k-inode EDQUOT against /scratch streaming + 1-file summary staging', () => {

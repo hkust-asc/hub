@@ -6,6 +6,11 @@ import { conceptForAward } from '../src/platform/codex.ts'
 import { lessonContinuation } from '../src/platform/links.ts'
 import { searchDestinations } from '../src/platform/search.ts'
 import {
+  ascHpcCustomCommands,
+  ascHpcOnboardingMission,
+  ascHpcSandboxProfile,
+} from '../src/practice/asc-hpc-onboarding.ts'
+import {
   CLUSTER_ONBOARDING_CARDS,
   CLUSTER_ONBOARDING_ID,
   SANDBOX_STORAGE_PREFIX,
@@ -202,3 +207,74 @@ test('cluster onboarding interactive srun --pty also satisfies GPU probe and int
   assert.equal(backing.has(`${SANDBOX_STORAGE_PREFIX}:draft:cluster-onboarding`), false)
   assert.equal(backing.has(`${SANDBOX_STORAGE_PREFIX}:playground-files`), false)
 })
+
+test('asc-hpc V100 onboarding preset enforces PHB topo probe, /shared hygiene, and <=30m sbatch burst', async () => {
+  const session = new SandboxSession({
+    profile: ascHpcSandboxProfile,
+    customCommands: ascHpcCustomCommands,
+    mission: ascHpcOnboardingMission,
+    slurmDelaysMs: { pending: 0, run: 0 },
+  })
+  await session.ready()
+  assert.equal(session.host, 'slurm-head')
+
+  // Running nvidia-smi on slurm-head fails cleanly
+  const headSmi = await session.run('nvidia-smi')
+  assert.notEqual(headSmi.exitCode, 0)
+  assert.match(headSmi.stderr, /slurm-head has 0 GPUs/i)
+
+  // Checkpoint 1: survey sinfo and /shared/datasets on slurm-head
+  await session.run('sinfo')
+  await session.run('ls -la /shared/datasets')
+  assert.equal((await session.evaluateMission())!.checkpoints[0]?.passed, true)
+
+  // Checkpoint 2: probe real PHB & inactive NVLink topology via srun
+  const topoProbe = await session.run('srun -p gpu --gres=gpu:2 nvidia-smi topo -m')
+  assert.equal(topoProbe.exitCode, 0)
+  assert.match(topoProbe.stdout, /PHB/)
+  const nvlinkProbe = await session.run('srun -p gpu --gres=gpu:1 nvidia-smi nvlink -s')
+  assert.match(nvlinkProbe.stdout, /all links are inActive/)
+  assert.equal((await session.evaluateMission())!.checkpoints[1]?.passed, true)
+
+  // Negative control: duplicating shared dataset content under any filename (even .txt) fails /shared hygiene,
+  // while an unrelated .cfg user config in /home/asc01 remains allowed.
+  await session.run('cp /shared/datasets/w02_stencil.cfg /home/asc01/onboarding/backup.txt')
+  await session.writeFile('/home/asc01/onboarding/editor_prefs.cfg', 'tabstop=2\nexpandtab=true\n')
+  await session.writeFile(
+    '/home/asc01/onboarding/first_v100.sbatch',
+    `#!/bin/bash
+#SBATCH --job-name=v100-onboard
+#SBATCH --partition=gpu
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=8G
+#SBATCH --gres=gpu:1
+#SBATCH --time=00:10:00
+#SBATCH --output=/home/asc01/onboarding/slurm-%j.out
+
+module load cuda/12.8
+DATA_CFG="/shared/datasets/w02_stencil.cfg"
+REPORT="/home/asc01/onboarding/v100_report.txt"
+echo "job_id=\${SLURM_JOB_ID:-none} host=$(hostname)" > "$REPORT"
+grep "^grid_nx=" "$DATA_CFG" >> "$REPORT"
+nvidia-smi -L >> "$REPORT"
+vec_bench --n 4096 >> "$REPORT"
+`,
+  )
+  assert.equal((await session.evaluateMission())!.checkpoints[2]?.passed, false)
+
+  // Remove the duplicate /home copy while keeping editor_prefs.cfg, then submit the <=30m batch burst
+  await session.run('rm /home/asc01/onboarding/backup.txt')
+  assert.equal((await session.evaluateMission())!.checkpoints[2]?.passed, true)
+
+  const submit = await session.run('sbatch first_v100.sbatch')
+  assert.equal(submit.exitCode, 0)
+  await session.flushJobs()
+
+  const finalEval = (await session.evaluateMission())!
+  assert.equal(finalEval.completed, true)
+  assert.deepEqual(
+    finalEval.checkpoints.map(cp => cp.passed),
+    [true, true, true, true],
+  )
+})
+

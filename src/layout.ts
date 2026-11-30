@@ -2,7 +2,7 @@ import { categories, entries, entriesForCategory, filterEntries, getCategory, ro
 import type { CategoryDef, CategoryId, EntryDef } from './catalog.ts'
 import { renderGlyph } from './glyphs.ts'
 import { evidence } from './model.ts'
-import { createClusterScene, createScene } from './scene.ts'
+import { createAscHpcScene, createClusterScene, createScene } from './scene.ts'
 
 export const icon = (name: string) => `<i data-lucide="${name}" aria-hidden="true"></i>`
 
@@ -189,6 +189,7 @@ export function createLayout(): string {
             <h2>Direct Scenes</h2>
             <button class="nav-item" type="button" data-browse-scene="cluster" data-nav-id="overview">${icon('network')}<span>Cluster schematic</span></button>
             <button class="nav-item" type="button" data-browse-scene="a30" data-nav-id="a30">${icon('microchip')}<span>A30 node cutaway</span></button>
+            <button class="nav-item" type="button" data-browse-scene="asc-hpc" data-nav-id="asc-hpc">${icon('cpu')}<span>ASC V100 cluster</span></button>
           </div>
         </nav>
         <div id="resume-slot" class="resume-slot" hidden></div>
@@ -241,6 +242,7 @@ export function createLayout(): string {
           <div class="visual-column">
             <div class="view-toolbar"><span class="view-label" id="view-label">${icon('network')} Connectivity schematic</span><div class="view-toolbar-right"><span class="view-click-cue" id="view-click-cue"><span class="view-cue-dot" aria-hidden="true"></span><span id="view-click-cue-text">Click any block to inspect (I)</span></span><div class="view-tools" id="view-tools"><button type="button" class="icon-button" id="explode-button" aria-pressed="false" aria-label="Explode node layers" title="Explode node layers">${icon('layers-2')}</button><button type="button" class="icon-button" id="download-button" aria-label="Download diagram as SVG" title="Download diagram as SVG">${icon('arrow-down-to-line')}</button><button type="button" class="icon-button" id="reset-button" aria-label="Reset node view" title="Reset node view">${icon('rotate-ccw')}</button></div></div></div>
             <div id="cluster-view"><div class="diagram-stage cluster-stage" id="cluster-stage">${createClusterScene()}</div></div>
+            <div id="asc-view" hidden><div class="diagram-stage cluster-stage asc-stage" id="asc-stage">${createAscHpcScene()}</div></div>
             <div id="node-view" hidden><div class="diagram-stage" id="diagram-stage">${createScene('workbench-node')}</div><div class="placement-strip"><span>${icon('git-compare-arrows')}CPU / memory placement</span><div class="placement-control" role="group" aria-label="CPU and memory placement"><button type="button" id="local-button" aria-pressed="true">Local</button><button type="button" id="remote-button" aria-pressed="false">Cross-socket</button></div></div></div>
           </div>
           <aside class="inspector" aria-label="Subject details"><label class="subject-picker-label" for="subject-picker">Inspect</label><select id="subject-picker" aria-label="Inspect subject"></select><div id="inspector-content"></div></aside>

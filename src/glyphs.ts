@@ -63,6 +63,14 @@ const glyphRenderers: Record<string, () => string> = {
     '<circle cx="28" cy="29.5" r="2.1" fill="#ffd091" stroke="#b07b43" stroke-width="0.9"/>',
 
   // Live Hardware & System Entries
+  'asc-hpc': () =>
+    box(-15, -8, -3, 7, 8, 8, 'slate') +
+    box(-4, -9, -4, 9, 10, 10, 'blue') +
+    box(8, -9, -4, 9, 10, 11, 'blueDeep') +
+    '<path d="M12 31 V35 H38 M25 31 V35 M38 31 V35 M28 35 V38" fill="none" stroke="#6c87ad" stroke-width="1.4" stroke-linecap="round"/>' +
+    '<path d="M29 19 L36 22.5" stroke="#d75846" stroke-width="2" stroke-linecap="round"/>' +
+    '<rect x="19" y="38" width="18" height="5" fill="#66a090" stroke="#356558" stroke-width="0.9"/>',
+
   cluster: () =>
     box(-14, -9, -4, 9, 8, 12, 'slate') +
     box(-3, -9, -4, 9, 8, 12, 'amber') +
@@ -220,6 +228,19 @@ const glyphRenderers: Record<string, () => string> = {
     '<path d="M32 14 H39 M32 17.5 H39 M32 21 H39" stroke="#466199" stroke-width="1.3" stroke-linecap="round"/>' +
     '<path d="M8 38 L21 29 H40" fill="none" stroke="#b07b43" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
     '<circle cx="21" cy="29" r="2.1" fill="#427e6e"/>',
+
+  'multi-gpu': () =>
+    box(-14, -9, -2, 10, 9, 7, 'blue') +
+    box(3, -9, -2, 10, 9, 7, 'blueDeep') +
+    '<path d="M18 24 H30 M16 28 V34 H32 V28" fill="none" stroke="#d75846" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<rect x="11" y="35" width="26" height="6" fill="#e6edf5" stroke="#6c87ad" stroke-width="1.2"/>',
+
+  scaling: () =>
+    '<path d="M9 36 V11 M9 36 H40" fill="none" stroke="#7c909e" stroke-width="1.4" stroke-linecap="round"/>' +
+    '<path d="M9 17 H39" fill="none" stroke="#d75846" stroke-width="1.5" stroke-dasharray="2.5 2.5"/>' +
+    '<path d="M10 35 L21 19 H38" fill="none" stroke="#427e6e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M10 35 Q20 26 26 25 T38 27" fill="none" stroke="#b07b43" stroke-width="1.8" stroke-linecap="round"/>' +
+    '<circle cx="21" cy="19" r="2.2" fill="#427e6e"/>',
 
   planned: () =>
     '<rect x="11" y="11" width="26" height="26" fill="#f5f8fa" stroke="#aab7c2" stroke-width="1.3" stroke-dasharray="3 3"/>' +

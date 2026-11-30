@@ -1,7 +1,7 @@
 import { categories, entries, filterEntries, getEntry, routeForEntry, routeForTarget } from '../catalog.ts'
 import type { EntryDef, LessonId, ParsedRoute } from '../catalog.ts'
 import { renderGlyph } from '../glyphs.ts'
-import { clusterTopics, topics } from '../model.ts'
+import { ascHpcTopics, clusterTopics, topics } from '../model.ts'
 import type { MountedClusterSandbox } from '../practice/cluster-sandbox.ts'
 import {
   ASC02_NUMA_CARDS,
@@ -84,7 +84,10 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
   const card = Object.hasOwn(codex, e.id) ? codex[e.id] : undefined
   const target = e.target
   const subject = target.type !== 'scene' ? undefined : target.scene === 'cluster'
-    ? clusterTopics[target.clusterTopic ?? 'a30'] : topics[target.nodeTopic ?? 'gpu']
+    ? clusterTopics[target.clusterTopic ?? 'a30']
+    : target.scene === 'asc-hpc'
+      ? ascHpcTopics[target.ascTopic ?? 'cn02']
+      : topics[target.nodeTopic ?? 'gpu']
   const practiced = Boolean(card && practicedCards.some(key => conceptForAward(key) === e.id))
   const neighbors = conceptNeighbors(e.id)
   const navStrip = (position: 'top' | 'bottom') => {
@@ -103,7 +106,9 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
   }
   const block = (heading: string, text: string) => `<section class="mode-panel"><h2>${heading}</h2><p>${esc(text)}</p></section>`
   const related = [
-    ...(target.type === 'scene' ? [link(routeForTarget(target)!, `Inspect in ${target.scene === 'a30' ? 'A30 cutaway' : 'cluster scene'}`)] : []),
+    ...(target.type === 'scene'
+      ? [link(routeForTarget(target)!, `Inspect in ${target.scene === 'a30' ? 'A30 cutaway' : target.scene === 'asc-hpc' ? 'ASC V100 cluster' : 'cluster scene'}`)]
+      : []),
     ...entries.filter(s => s.kind === 'scenario' && conceptsForLesson(s.id as LessonId).includes(e.id)).map(s => link(routeForTarget(s.target)!, `Learn · ${s.title}`)),
     ...levels.filter(m => m.cards.some(key => conceptForAward(key) === e.id)).map(m => link(`#practice/${m.id}`, `Practice · ${m.title}`)),
     ...(CLUSTER_ONBOARDING_CARDS.some(key => conceptForAward(key) === e.id)

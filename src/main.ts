@@ -25,8 +25,8 @@ import type { CategoryId, EntryDef, LessonId, ParsedRoute, TrailItem } from './c
 import { renderGlyph } from './glyphs'
 import type { Tone } from './glyphs'
 import { createLayout, icon, renderAtlasBody, renderHubView } from './layout'
-import { clusterTopics, copyPath, initialState, topics, updateState } from './model'
-import type { Action, AppState, ClusterTopicId, SceneId, TopicId } from './model'
+import { ascHpcTopics, clusterTopics, copyPath, hardwareProfiles, initialState, topics, updateState } from './model'
+import type { Action, AppState, AscHpcTopicId, ClusterTopicId, SceneId, TopicId } from './model'
 import { mountStageScenario } from './stage/player'
 import type { MountedStageScenario, StageScenarioOptions } from './stage/types'
 import { browserStorage, LearningProgress, resolveSavedStep, stepBookmarkPosition } from './platform/progress'
@@ -50,6 +50,8 @@ const lessonLoaders: Record<LessonId, () => Promise<{ lesson: StageScenarioOptio
   'cache-lines': () => import('./cache-lines/player'),
   'numa-first-touch': () => import('./numa-first-touch/player'),
   'cache-tiling': () => import('./cache-tiling/player'),
+  'multi-gpu': () => import('./multi-gpu/player'),
+  scaling: () => import('./scaling/player'),
 }
 
 const app = document.querySelector<HTMLDivElement>('#app')!
@@ -122,8 +124,12 @@ function canonicalHash(): string {
   if (currentRoute.view === 'lesson') {
     return currentRoute.step ? `#lesson/${currentRoute.lesson}/${currentRoute.step}` : `#lesson/${currentRoute.lesson}`
   }
-  const subject = state.scene === 'a30' ? state.selected : state.clusterSelected
-  const defaultSubject = state.scene === 'a30' ? 'gpu' : 'a30'
+  const subject = state.scene === 'a30'
+    ? state.selected
+    : state.scene === 'asc-hpc'
+      ? state.ascSelected
+      : state.clusterSelected
+  const defaultSubject = state.scene === 'a30' ? 'gpu' : state.scene === 'asc-hpc' ? 'cn02' : 'a30'
   return `#${state.scene}${subject === defaultSubject ? '' : `/${subject}`}`
 }
 
@@ -185,6 +191,9 @@ function applyParsedRoute(parsed: ParsedRoute): void {
     if (parsed.scene === 'a30') {
       const validTopic = parsed.nodeTopic && Object.hasOwn(topics, parsed.nodeTopic) ? parsed.nodeTopic : undefined
       state = updateState(state, { type: 'browse', scene: 'a30', topic: validTopic })
+    } else if (parsed.scene === 'asc-hpc') {
+      const validAscTopic = parsed.ascTopic && Object.hasOwn(ascHpcTopics, parsed.ascTopic) ? parsed.ascTopic : undefined
+      state = updateState(state, { type: 'browse', scene: 'asc-hpc', topic: validAscTopic })
     } else {
       const validClusterTopic = parsed.clusterTopic && Object.hasOwn(clusterTopics, parsed.clusterTopic) ? parsed.clusterTopic : undefined
       state = updateState(state, { type: 'browse', scene: 'cluster', topic: validClusterTopic })
@@ -329,21 +338,31 @@ function renderAtlasSection(): void {
 
 function renderWorkbench(): void {
   const node = state.scene === 'a30'
-  element('cluster-view').hidden = node
+  const asc = state.scene === 'asc-hpc'
+  element('cluster-view').hidden = node || asc
+  element('asc-view').hidden = !asc
   element('node-view').hidden = !node
   element('view-tools').hidden = !node
-  element('view-label').innerHTML = `${icon(node ? 'box' : 'network')}${node ? 'Isometric anatomy' : 'Connectivity schematic'}`
+  element('view-label').innerHTML = `${icon(node ? 'box' : 'network')}${hardwareProfiles[state.scene].viewLabel}`
   element('view-click-cue-text').textContent = node
     ? 'Click any component to inspect (I)'
     : 'Click any block to inspect (I)'
 
   if (renderedScene !== state.scene) {
-    const subjects = node ? Object.entries(topics) : Object.entries(clusterTopics)
-    element('subject-picker').innerHTML = subjects.map(([identifier, subject]) => `<option value="${identifier}">${subject.name}</option>`).join('')
+    const subjects = node
+      ? Object.entries(topics)
+      : asc
+        ? Object.entries(ascHpcTopics)
+        : Object.entries(clusterTopics)
+    element('subject-picker').innerHTML = subjects.map(([identifier, subject]) => `<option value="${escapeHtml(identifier)}">${escapeHtml(subject.name)}</option>`).join('')
     renderedScene = state.scene
   }
-  const subjectId = node ? state.selected : state.clusterSelected
-  const subject = node ? topics[state.selected] : clusterTopics[state.clusterSelected]
+  const subjectId = node ? state.selected : asc ? state.ascSelected : state.clusterSelected
+  const subject = node
+    ? topics[state.selected]
+    : asc
+      ? ascHpcTopics[state.ascSelected]
+      : clusterTopics[state.clusterSelected]
   element<HTMLSelectElement>('subject-picker').value = subjectId
   const activeEntry = activeEntryForState(currentRoute, state)
   const linkedScenario = activeEntry?.related
@@ -351,15 +370,26 @@ function renderWorkbench(): void {
     .find((item): item is EntryDef => Boolean(item && item.kind === 'scenario'))
   const inspectorKey = `${state.scene}/${subjectId}/${linkedScenario?.id ?? ''}`
   if (renderedInspector !== inspectorKey) {
-    const related = node ? topics[state.selected].related.map(identifier => `<button type="button" class="text-link" data-select="${identifier}">${topics[identifier].name} ${icon('chevron-right')}</button>`).join('') : ''
-    const openAnatomyBtn = !node && subjectId === 'a30'
+    const related = node ? topics[state.selected].related.map(identifier => `<button type="button" class="text-link" data-select="${escapeHtml(identifier)}">${escapeHtml(topics[identifier].name)} ${icon('chevron-right')}</button>`).join('') : ''
+    const openAnatomyBtn = !node && !asc && subjectId === 'a30'
       ? `<button type="button" class="open-scene-button" data-browse-scene="a30">Open anatomy ${icon('arrow-right')}</button>`
-      : ''
+      : !node && !asc && (subjectId === 'login' || subjectId === 'slurm')
+        ? `<button type="button" class="open-scene-button" data-browse-scene="asc-hpc">Compare ASC V100 cluster ${icon('arrow-right')}</button>`
+        : asc && (subjectId === 'cn01' || subjectId === 'cn02' || subjectId === 'volta-power')
+          ? `<button type="button" class="open-scene-button" data-browse-scene="a30">Compare HPC4 A30 node ${icon('arrow-right')}</button>`
+          : asc
+            ? `<button type="button" class="open-scene-button" data-browse-scene="cluster">Compare HPC4 cluster ${icon('arrow-right')}</button>`
+            : ''
     const scenarioHref = linkedScenario ? routeForTarget(linkedScenario.target) : null
     const openScenarioBtn = scenarioHref && linkedScenario
-      ? `<a class="open-scenario-link" href="${scenarioHref}" data-entry-link="${linkedScenario.id}"><span>${icon('play')} ${linkedScenario.title}</span>${icon('arrow-right')}</a>`
+      ? `<a class="open-scenario-link" href="${escapeHtml(scenarioHref)}" data-entry-link="${escapeHtml(linkedScenario.id)}"><span>${icon('play')} ${escapeHtml(linkedScenario.title)}</span>${icon('arrow-right')}</a>`
       : ''
-    element('inspector-content').innerHTML = `<div class="subject-heading"><span class="topic-icon ${subject.color}">${icon(subject.icon)}</span><span class="topic-eyebrow">${node ? topics[state.selected].eyebrow.split(' / ')[1] : clusterTopics[state.clusterSelected].kind}</span><h2>${subject.name}</h2></div><p class="topic-subtitle">${subject.subtitle}</p><p class="topic-description">${subject.description}</p><dl class="topic-properties">${subject.properties.map(([key, value]) => `<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl><details class="subject-notes"><summary>Why it matters ${icon('chevron-right')}</summary><p>${subject.takeaway}</p>${related ? `<div class="related-topics">${related}</div>` : ''}</details>${openAnatomyBtn}${openScenarioBtn}`
+    const eyebrowText = node
+      ? topics[state.selected].eyebrow.split(' / ')[1] ?? ''
+      : asc
+        ? ascHpcTopics[state.ascSelected].kind
+        : clusterTopics[state.clusterSelected].kind
+    element('inspector-content').innerHTML = `<div class="subject-heading"><span class="topic-icon ${escapeHtml(subject.color)}">${icon(subject.icon)}</span><span class="topic-eyebrow">${escapeHtml(eyebrowText)}</span><h2>${escapeHtml(subject.name)}</h2></div><p class="topic-subtitle">${escapeHtml(subject.subtitle)}</p><p class="topic-description">${escapeHtml(subject.description)}</p><dl class="topic-properties">${subject.properties.map(([key, value]) => `<div><dt>${escapeHtml(key)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl><details class="subject-notes"><summary>Why it matters ${icon('chevron-right')}</summary><p>${escapeHtml(subject.takeaway)}</p>${related ? `<div class="related-topics">${related}</div>` : ''}</details>${openAnatomyBtn}${openScenarioBtn}`
     const cardId = activeEntry?.kind === 'subject' ? activeEntry.id : node && subjectId === 'gpu' ? 'gpu-device' : undefined
     if (cardId) {
       const card = document.createElement('a')
@@ -377,6 +407,14 @@ function renderWorkbench(): void {
   })
   element('cluster-stage').classList.toggle('storage-focused', state.clusterSelected === 'storage')
   document.querySelectorAll<SVGElement>('[data-family-link]').forEach(link => link.classList.toggle('is-active', link.dataset.familyLink === state.clusterSelected))
+  document.querySelectorAll<SVGElement>('[data-asc-topic]').forEach(subjectElement => {
+    const selected = subjectElement.dataset.ascTopic === state.ascSelected
+    subjectElement.setAttribute('aria-pressed', String(selected))
+    subjectElement.classList.toggle('is-selected', selected)
+  })
+  const ascStage = element('asc-stage')
+  ascStage.classList.toggle('storage-focused', state.ascSelected === 'storage')
+  ascStage.classList.toggle('slurm-focused', state.ascSelected === 'slurm')
   element('explode-button').setAttribute('aria-pressed', String(state.exploded))
   element('explode-button').setAttribute('aria-label', state.exploded ? 'Assemble node layers' : 'Explode node layers')
   element('explode-button').title = state.exploded ? 'Assemble node layers' : 'Explode node layers'
@@ -492,19 +530,25 @@ function render(): void {
     triggerModestSettle(lessonView, `lesson:${currentRoute.lesson}`)
   } else {
     const node = state.scene === 'a30'
-    const software = !node && ['spack', 'lmod', 'slurm'].includes(state.clusterSelected)
+    const asc = state.scene === 'asc-hpc'
+    const software = !node && !asc && ['spack', 'lmod', 'slurm'].includes(state.clusterSelected)
     title = node
       ? 'A30 GPU node'
-      : software
-        ? clusterTopics[state.clusterSelected].name
-        : state.clusterSelected === 'storage'
-          ? 'Shared storage'
-          : state.clusterSelected === 'fabric'
-            ? 'Network fabric'
-            : 'Cluster overview'
+      : asc
+        ? state.ascSelected === 'cn02'
+          ? 'ASC teaching cluster'
+          : ascHpcTopics[state.ascSelected].name
+        : software
+          ? clusterTopics[state.clusterSelected].name
+          : state.clusterSelected === 'storage'
+            ? 'Shared storage'
+            : state.clusterSelected === 'fabric'
+              ? 'Network fabric'
+              : 'Cluster overview'
     breadcrumb = owningDomain
       ? getCategory(owningDomain).shortName
       : node ? 'Compute architecture' : 'System'
+    sceneRef = hardwareProfiles[state.scene].referenceLabel
     renderWorkbench()
     triggerModestSettle(workbench, `workbench:${state.scene}`)
   }
@@ -519,7 +563,11 @@ function render(): void {
   const activeDirectNav = currentRoute.view === 'atlas'
     ? 'atlas'
     : currentRoute.view === 'workbench'
-      ? state.scene === 'a30' ? 'a30' : state.clusterSelected === 'a30' ? 'overview' : ''
+      ? state.scene === 'a30'
+        ? 'a30'
+        : state.scene === 'asc-hpc'
+          ? state.ascSelected === 'cn02' ? 'asc-hpc' : ''
+          : state.clusterSelected === 'a30' ? 'overview' : ''
       : ''
 
   document.querySelectorAll<HTMLElement>('[data-nav-id]').forEach(button => {
@@ -684,12 +732,14 @@ app.addEventListener('click', event => {
   }
 
   const browseScene = target.closest<HTMLElement>('[data-browse-scene]')?.dataset.browseScene
-  if (browseScene === 'cluster' || browseScene === 'a30') {
+  if (browseScene === 'cluster' || browseScene === 'a30' || browseScene === 'asc-hpc') {
     closeNavigation()
-    navigateTo(browseScene === 'cluster' ? '#cluster' : '#a30', { push: true, recordTrail: true })
+    navigateTo(`#${browseScene}`, { push: true, recordTrail: true })
     return
   }
 
+  const ascTopic = target.closest<SVGElement>('[data-asc-topic]')?.dataset.ascTopic
+  if (ascTopic && ascTopic in ascHpcTopics) dispatchScene({ type: 'asc-select', topic: ascTopic as AscHpcTopicId })
   const clusterTopic = target.closest<SVGElement>('[data-cluster-topic]')?.dataset.clusterTopic
   if (clusterTopic && clusterTopic in clusterTopics) dispatchScene({ type: 'cluster-select', topic: clusterTopic as ClusterTopicId })
   const topic = target.closest<HTMLElement>('[data-select]')?.dataset.select ?? target.closest<SVGElement>('[data-topic]')?.dataset.topic
@@ -741,10 +791,14 @@ document.addEventListener('keydown', event => {
   ) {
     if (event.key.toLowerCase() === 'i' && !inFormField) {
       event.preventDefault()
-      const activeStage = state.scene === 'a30' ? element('diagram-stage') : element('cluster-stage')
+      const activeStage = state.scene === 'a30'
+        ? element('diagram-stage')
+        : state.scene === 'asc-hpc'
+          ? element('asc-stage')
+          : element('cluster-stage')
       const selectedPart =
         activeStage.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-        activeStage.querySelector<HTMLElement>('[data-topic], [data-cluster-topic]')
+        activeStage.querySelector<HTMLElement>('[data-topic], [data-cluster-topic], [data-asc-topic]')
       ;(selectedPart ?? element('subject-picker')).focus({ preventScroll: true })
     } else if (event.key === 'Escape' && event.target instanceof Element && (event.target.closest('.diagram-stage') || event.target.id === 'subject-picker')) {
       event.preventDefault()
@@ -770,6 +824,14 @@ element('cluster-stage').addEventListener('keydown', event => {
     dispatchScene({ type: 'cluster-select', topic: topic as ClusterTopicId })
   }
 })
+element('asc-stage').addEventListener('keydown', event => {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  const topic = (event.target as Element).closest<SVGElement>('[data-asc-topic]')?.dataset.ascTopic
+  if (topic && topic in ascHpcTopics) {
+    event.preventDefault()
+    dispatchScene({ type: 'asc-select', topic: topic as AscHpcTopicId })
+  }
+})
 window.addEventListener('popstate', event => {
   hidePreview()
   closeNavigation()
@@ -779,7 +841,13 @@ window.addEventListener('popstate', event => {
 })
 element<HTMLSelectElement>('subject-picker').addEventListener('change', event => {
   const subject = (event.target as HTMLSelectElement).value
-  dispatchScene(state.scene === 'a30' ? { type: 'select', topic: subject as TopicId } : { type: 'cluster-select', topic: subject as ClusterTopicId })
+  dispatchScene(
+    state.scene === 'a30'
+      ? { type: 'select', topic: subject as TopicId }
+      : state.scene === 'asc-hpc'
+        ? { type: 'asc-select', topic: subject as AscHpcTopicId }
+        : { type: 'cluster-select', topic: subject as ClusterTopicId },
+  )
 })
 element('local-button').addEventListener('click', () => dispatchScene({ type: 'placement', placement: 'local' }))
 element('remote-button').addEventListener('click', () => dispatchScene({ type: 'placement', placement: 'remote' }))

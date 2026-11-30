@@ -278,6 +278,9 @@ export function clearClusterSandboxStorage(
   for (const key of [
     `${SANDBOX_STORAGE_PREFIX}:playground-files`,
     `${SANDBOX_STORAGE_PREFIX}:draft:${clusterOnboardingMission.id}`,
+    `${SANDBOX_STORAGE_PREFIX}:asc-hpc:playground-files`,
+    `${SANDBOX_STORAGE_PREFIX}:asc-hpc:draft:asc-hpc-onboarding`,
+    `${SANDBOX_STORAGE_PREFIX}:target`,
   ]) {
     try {
       if (storage.removeItem) storage.removeItem(key)

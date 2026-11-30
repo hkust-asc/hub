@@ -253,6 +253,7 @@ export const weeks: readonly WorkshopWeek[] = [
         { route: '#weeks/ws26-02-cluster', label: 'Week 02 · Slurm, Stack & /scratch' },
         { route: '#lesson/first-job', label: 'Learn · Job Walkthrough' },
         { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
+        { route: '#asc-hpc', label: 'Explore · ASC V100 Cluster' },
       ],
     },
     aiTip: {

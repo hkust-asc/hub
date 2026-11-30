@@ -1,6 +1,6 @@
 import { createIsoProjector } from './iso.ts'
 import type { IsoPaletteName, Point2, Point3 } from './iso.ts'
-import type { ClusterTopicId } from './model.ts'
+import type { AscHpcTopicId, ClusterTopicId } from './model.ts'
 
 export const nodeIso = createIsoProjector({ originX: 410, originY: 108, scale: 0.88, roundTo: 100 })
 const { project, points, polyline: line } = nodeIso
@@ -193,5 +193,121 @@ export function createClusterScene(): string {
     <path d="M 510 355 V 387" class="storage-access-link" /><text x="527" y="377" class="cluster-access-label">SHARED FILE-SYSTEM ACCESS</text>
     <g class="cluster-part storage-subject" data-cluster-topic="storage" role="button" tabindex="0" aria-label="Shared storage, home project and scratch" aria-pressed="false">${rackGlyph(495, 453, 'memory')}<text x="590" y="420" class="cluster-part-name">SHARED STORAGE</text><text x="590" y="441" class="cluster-part-detail">/home /project /scratch</text><text x="590" y="461" class="cluster-access-label">Storage-network route not modeled</text></g>
     <text x="62" y="491" class="cluster-access-label">FAMILY GLYPHS / NOT AN INVENTORY OR SWITCH MAP</text>
+  </svg>`
+}
+
+function headNodeTray(horizontal: number, vertical: number): string {
+  let contents = block(0, 0, 0, 92, 76, 9, 'frame')
+  contents += block(6, 6, 9, 80, 64, 6, 'board')
+  contents += block(14, 14, 15, 34, 34, 8, 'cpu')
+  contents += block(56, 14, 15, 22, 10, 12, 'memory')
+  contents += block(56, 30, 15, 22, 10, 12, 'memory')
+  const [ledX, ledY] = project([74, 58, 16])
+  contents += `<circle cx="${ledX}" cy="${ledY}" r="2.2" class="device-led" />`
+  return `<g transform="translate(${horizontal - 410} ${vertical - 108})">${contents}</g>`
+}
+
+function v100ComputeTray(
+  horizontal: number,
+  vertical: number,
+  variant: 'pcie' | 'sxm2',
+): string {
+  const gpuPalette: IsoPaletteName = variant === 'sxm2' ? 'blueDeep' : 'gpu'
+  const badge = variant === 'sxm2' ? 'SXM2' : 'PCIe'
+  let contents = block(0, 0, 0, 132, 104, 10, 'frame')
+  contents += block(7, 7, 10, 118, 90, 6, 'board')
+  contents += block(16, 14, 16, 40, 34, 8, 'cpu')
+  contents += block(68, 15, 16, 44, 10, 13, 'memory')
+  contents += block(68, 31, 16, 44, 10, 13, 'memory')
+  contents += line([[36, 48, 17], [36, 58, 17]], 'board-trace')
+  contents += line([[36, 54, 17], [92, 54, 17], [92, 58, 17]], 'board-trace')
+  contents += block(16, 58, 16, 44, 32, 12, gpuPalette)
+  contents += block(72, 58, 16, 44, 32, 12, gpuPalette)
+  const [g0x, g0y] = project([38, 74, 29])
+  const [g1x, g1y] = project([94, 74, 29])
+  contents += `<text x="${g0x}" y="${g0y + 3}" text-anchor="middle" class="asc-chip-tag">${badge}</text>`
+  contents += `<text x="${g1x}" y="${g1y + 3}" text-anchor="middle" class="asc-chip-tag">${badge}</text>`
+  return `<g transform="translate(${horizontal - 410} ${vertical - 108})">${contents}</g>`
+}
+
+export function createAscHpcScene(): string {
+  const nodes: readonly {
+    id: Extract<AscHpcTopicId, 'head' | 'cn01' | 'cn02'>
+    label: string
+    detail: string
+    gres: string
+    aria: string
+    centerX: number
+    svg: string
+  }[] = [
+    {
+      id: 'head',
+      label: 'SLURM-HEAD',
+      detail: '4 vCPU · 4 GB · No GPU',
+      gres: 'SSH entry + slurmctld',
+      aria: 'slurm-head login and controller node, 4 vCPU, 4 GB RAM, zero GPUs',
+      centerX: 125,
+      svg: headNodeTray(118, 154),
+    },
+    {
+      id: 'cn01',
+      label: 'SLURM-CN01',
+      detail: '2 × V100-PCIE · ×4 / ×16',
+      gres: '--gres=gpu:v100_pcie (7.06 TF)',
+      aria: 'slurm-cn01 compute node, 12 vCPU, 24 GB RAM, 2 PCIe V100 32 GB GPUs at Gen3 x4 and x16',
+      centerX: 488,
+      svg: v100ComputeTray(476, 148, 'pcie'),
+    },
+    {
+      id: 'cn02',
+      label: 'SLURM-CN02',
+      detail: '2 × V100-SXM2 · ×8 PHB',
+      gres: '--gres=gpu:v100_sxm2 (7.84 TF)',
+      aria: 'slurm-cn02 compute node, 12 vCPU, 24 GB RAM, 2 SXM2 V100 32 GB GPUs on Gen3 x8 PCIe risers',
+      centerX: 780,
+      svg: v100ComputeTray(768, 148, 'sxm2'),
+    },
+  ]
+
+  return `<svg class="cluster-diagram asc-diagram" viewBox="0 0 1000 545" xmlns="http://www.w3.org/2000/svg" aria-labelledby="asc-hpc-title asc-hpc-description">
+    <title id="asc-hpc-title">ASC teaching cluster (asc-hpc), transfer profile schematic</title>
+    <desc id="asc-hpc-description">Three-node Slurm teaching cluster: slurm-head without GPUs for SSH and scheduling, slurm-cn01 with two PCIe V100 32 GB GPUs (Gen3 x4 and x16), and slurm-cn02 with two SXM2 V100 32 GB GPUs on Gen3 x8 risers (PHB, NVLink inactive) under a 150 watt power cap, sharing a 458 GiB /home and /shared pool across 40 student accounts.</desc>
+    <text x="54" y="64" class="cluster-group-label">ACCESS &amp; CONTROL</text>
+    <text x="384" y="64" class="cluster-group-label">COMPUTE PARTITION: GPU (12 vCPU · 23.5 GiB RAM · PHB PEER TOPOLOGY)</text>
+
+    <path d="M 199 188 H 216 M 366 188 H 392 M 376 188 V 96 H 780 V 118" class="asc-control-line" data-asc-link="slurm" />
+
+    <g class="cluster-part fabric-subject asc-flat-surface" data-asc-topic="slurm" role="button" tabindex="0" aria-label="Slurm gpu partition scheduler, 4 V100 GPUs shared by 40 accounts" aria-pressed="false">
+      <rect x="216" y="162" width="150" height="52" />
+      <text x="291" y="184" text-anchor="middle" class="cluster-fabric-text">SLURM · cons_tres</text>
+      <text x="291" y="201" text-anchor="middle" class="cluster-access-label">MaxTime 02:00 · batch &gt; pty</text>
+    </g>
+
+    ${nodes.map(node => `<g class="cluster-part asc-node-part" data-asc-topic="${node.id}" role="button" tabindex="0" aria-label="${node.aria}" aria-pressed="false">
+      <title>${node.label}</title>
+      ${node.svg}
+      <text x="${node.centerX}" y="271" text-anchor="middle" class="cluster-part-name">${node.label}</text>
+      <text x="${node.centerX}" y="288" text-anchor="middle" class="cluster-part-detail">${node.detail}</text>
+      <text x="${node.centerX}" y="304" text-anchor="middle" class="cluster-detail-marker">${node.gres}</text>
+    </g>`).join('')}
+
+    <g class="cluster-part fabric-subject asc-flat-surface asc-power-surface" data-asc-topic="volta-power" role="button" tabindex="0" aria-label="Volta sm_70 precision and 150 watt per-GPU software power cap" aria-pressed="false">
+      <rect x="384" y="320" width="504" height="46" />
+      <text x="636" y="340" text-anchor="middle" class="cluster-fabric-text">VOLTA sm_70 · 150 W CAP · 7.06–7.84 TF FP64 · 778 GB/s HBM2</text>
+      <text x="636" y="356" text-anchor="middle" class="cluster-access-label">FP16 Tensor Cores (no native BF16) · Compare HPC4 Ampere A30</text>
+    </g>
+
+    <path d="M 125 312 V 384 H 780 V 366 M 488 366 V 384 M 410 384 V 398" class="storage-access-link" data-asc-link="storage" />
+    <text x="258" y="378" text-anchor="middle" class="cluster-access-label">SHARED 458 GiB VOLUME (~144 GiB FREE)</text>
+
+    <g class="cluster-part storage-subject asc-storage-part" data-asc-topic="storage" role="button" tabindex="0" aria-label="Shared home and shared directory mounts across all three nodes" aria-pressed="false">
+      ${rackGlyph(395, 470, 'memory')}
+      <rect x="476" y="406" width="368" height="68" class="asc-mount-box" />
+      <text x="492" y="426" class="cluster-part-name">SHARED MOUNTS</text>
+      <text x="492" y="446" class="cluster-part-detail">/home/&lt;user&gt; · chmod 700 ~ · scripts &amp; logs</text>
+      <text x="492" y="463" class="cluster-access-label">/shared · class datasets &amp; caches (40 accounts)</text>
+    </g>
+
+    <text x="54" y="528" class="cluster-access-label">TRANSFER PROFILE / LOGICAL SLURM &amp; GRES TOPOLOGY · NOT HOST LAN WIRING</text>
   </svg>`
 }
