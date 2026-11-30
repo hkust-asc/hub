@@ -5,7 +5,15 @@ import { codex } from './platform/codex.ts'
 import { getResourcePage, resourcePageTitle, resourcesRoute } from './platform/resource-catalog.ts'
 
 export type CategoryId = 'nodes' | 'interconnect' | 'software' | 'linux' | 'gpu-scaling'
-export type LessonId = 'host-to-gpu' | 'ssh-tmux' | 'streams' | 'linux-fs' | 'first-job' | 'module-load' | 'cache-lines'
+export type LessonId =
+  | 'host-to-gpu'
+  | 'ssh-tmux'
+  | 'streams'
+  | 'linux-fs'
+  | 'first-job'
+  | 'module-load'
+  | 'cache-lines'
+  | 'numa-first-touch'
 export type EntryKind = 'scene' | 'subject' | 'scenario' | 'planned'
 export type EvidenceBasis = 'published' | 'illustrative' | 'workshop'
 
@@ -299,7 +307,25 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: '64 B line (8 × FP64) · Illustrative slice',
     keywords: 'cache lines loop order ijk ikj gemm stride l1 ddr5 roofline',
     target: { type: 'lesson', lesson: 'cache-lines' },
-    related: ['cache-locality', 'host-memory', 'cpu-sockets'],
+    related: ['cache-locality', 'numa-first-touch', 'host-memory', 'cpu-sockets'],
+  },
+  {
+    id: 'numa-first-touch',
+    title: 'First-touch & dual-socket NUMA',
+    shortTitle: 'First-touch & NUMA',
+    category: 'interconnect',
+    kind: 'scenario',
+    tone: 'amber',
+    glyph: 'numa',
+    question: 'Why does initializing an array on Core 0 starve half of a 64-core server even after OpenMP spawns 64 threads?',
+    summary: 'Follows Linux first-touch page faults, cross-socket UPI contention, numactl remote vs. local probes, parallel init + OMP_PROC_BIND=close, and the 2.6× Roofline shift.',
+    formatLabel: 'Guided Scenario · 5 steps',
+    segments: 5,
+    evidenceBasis: 'illustrative',
+    evidenceLabel: '2 × 32C Xeon DDR5 · Stage 1 M02/M04',
+    keywords: 'numa first-touch page fault numactl omp_proc_bind upi socket affinity stencil stream roofline',
+    target: { type: 'lesson', lesson: 'numa-first-touch' },
+    related: ['numa-locality', 'cache-lines', 'cpu-sockets', 'host-memory'],
   },
   {
     id: 'host-memory',
@@ -350,7 +376,7 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: 'Illustrative locality zones',
     keywords: 'numa locality socket affinity remote',
     target: { type: 'scene', scene: 'a30', nodeTopic: 'numa' },
-    related: ['host-to-gpu', 'cpu-sockets', 'pcie-bus'],
+    related: ['numa-first-touch', 'host-to-gpu', 'cpu-sockets', 'pcie-bus'],
   },
   {
     id: 'roce-fabric',
@@ -637,23 +663,6 @@ const architectureEntries: readonly EntryDef[] = [
     related: ['a30-node', 'numa-locality', 'pcie-bus', 'first-job'],
   },
   {
-    id: 'affinity-planned',
-    title: 'CPU / GPU pinning & affinity',
-    shortTitle: 'Affinity & pinning',
-    category: 'gpu-scaling',
-    kind: 'planned',
-    tone: 'amber',
-    glyph: 'numa',
-    question: 'How do taskset, numactl, and Slurm binding keep ranks near their assigned GPU?',
-    summary: 'Upcoming scenario connecting OS process migration with NUMA/PCIe locality penalties.',
-    formatLabel: 'Planned Scenario',
-    evidenceBasis: 'illustrative',
-    evidenceLabel: 'Roadmap · Placement & binding',
-    keywords: 'planned affinity pinning numactl slurm cpu-bind gpu-bind',
-    target: { type: 'planned' },
-    related: ['numa-locality', 'host-to-gpu'],
-  },
-  {
     id: 'multi-gpu-planned',
     title: 'Multi-GPU & MPI across nodes',
     shortTitle: 'Multi-GPU / MPI',
@@ -700,7 +709,16 @@ export const entries: readonly EntryDef[] = [...architectureEntries, ...newCards
 
 const categoryMap = new Map(categories.map(category => [category.id, category]))
 const entryMap = new Map(entries.map(entry => [entry.id, entry]))
-const validLessons = new Set<LessonId>(['host-to-gpu', 'ssh-tmux', 'streams', 'linux-fs', 'first-job', 'module-load', 'cache-lines'])
+const validLessons = new Set<LessonId>([
+  'host-to-gpu',
+  'ssh-tmux',
+  'streams',
+  'linux-fs',
+  'first-job',
+  'module-load',
+  'cache-lines',
+  'numa-first-touch',
+])
 
 export function getCategory(id: CategoryId): CategoryDef {
   return categoryMap.get(id)!
@@ -785,8 +803,20 @@ export function parseRoute(hash: string): ParsedRoute {
   const [head, tail, id] = cleaned.split('/')
   if (head === 'learn') return { view: 'learn' }
   if (head === 'sandbox') return { view: 'practice', sandbox: 'sandbox' }
+  if (head === 'kernels') return { view: 'practice', sandbox: 'kernels' }
   if (head === 'practice') {
-    if (tail === 'sandbox' || tail === 'cluster-onboarding') return { view: 'practice', sandbox: tail }
+    if (
+      tail === 'sandbox' ||
+      tail === 'cluster-onboarding' ||
+      tail === 'asc02-numa-roofline' ||
+      tail === 'kernels' ||
+      tail === 'kernel-roofline'
+    ) {
+      return { view: 'practice', sandbox: tail }
+    }
+    if (tail === 'asc02-numa') {
+      return { view: 'practice', sandbox: 'asc02-numa-roofline' }
+    }
     return Object.hasOwn(missionLessons, tail)
       ? { view: 'practice', mission: Number(tail) }
       : { view: 'practice' }
@@ -866,6 +896,15 @@ export function trailSnapshotForCurrent(
     }
     if (route.sandbox === 'cluster-onboarding') {
       return { route: '#practice/cluster-onboarding', label: 'Cluster Onboarding', glyph: 'first-job', tone: 'green' }
+    }
+    if (route.sandbox === 'asc02-numa-roofline') {
+      return { route: '#practice/asc02-numa-roofline', label: 'ASC02 NUMA & Roofline', glyph: 'numa', tone: 'amber' }
+    }
+    if (route.sandbox === 'kernels') {
+      return { route: '#practice/kernels', label: 'Kernel Arena', glyph: 'cache-lines', tone: 'blue' }
+    }
+    if (route.sandbox === 'kernel-roofline') {
+      return { route: '#practice/kernel-roofline', label: 'GEMM Roofline Lab', glyph: 'cache-lines', tone: 'amber' }
     }
     return route.mission
       ? { route: `#practice/${route.mission}`, label: `Mission ${route.mission}`, glyph: 'linux-fs', tone: 'green' }

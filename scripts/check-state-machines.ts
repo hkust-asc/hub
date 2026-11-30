@@ -27,6 +27,7 @@ import { fsSteps } from '../src/linux-fs/story.ts'
 import { clusterTopics, initialState, topics, updateState } from '../src/model.ts'
 import type { AppState, ClusterTopicId, TopicId } from '../src/model.ts'
 import { moduleSteps } from '../src/module-load/story.ts'
+import { numaSteps } from '../src/numa-first-touch/story.ts'
 import { codex, conceptForAward } from '../src/platform/codex.ts'
 import { missionLessons, practiceGroups, weeks } from '../src/platform/curriculum.ts'
 import { conceptsForLesson, entryLink, lessonLinks } from '../src/platform/links.ts'
@@ -34,9 +35,17 @@ import { getResourcePage, resourceCollections, resourcePages, resourcesRoute, wo
 import { renderResourcePage, renderResourceResults, renderWorkshopMaterialsLink } from '../src/platform/resources.ts'
 import { searchDestinations } from '../src/platform/search.ts'
 import {
+  ASC02_NUMA_CARDS,
+  asc02NumaRooflineMission,
+} from '../src/practice/asc02-numa-mission.ts'
+import {
   CLUSTER_ONBOARDING_CARDS,
   clusterOnboardingMission,
 } from '../src/practice/cluster-onboarding-mission.ts'
+import {
+  KERNEL_ROOFLINE_CARDS,
+  KERNEL_ROOFLINE_TITLE,
+} from '../src/practice/kernel-arena-meta.ts'
 import { levels } from '../src/practice/engine/levels/index.ts'
 import { sshSteps } from '../src/ssh-tmux/story.ts'
 import { streamSteps } from '../src/streams/story.ts'
@@ -251,6 +260,7 @@ export const LESSON_STEP_COUNTS: Readonly<Record<LessonId, number>> = {
   'first-job': jobSteps.length,
   'module-load': moduleSteps.length,
   'cache-lines': cacheSteps.length,
+  'numa-first-touch': numaSteps.length,
 }
 
 export type RouteNodeKind =
@@ -371,6 +381,9 @@ function isStrictValidHash(rawHash: string): { valid: boolean; reason?: string; 
   if (head === 'sandbox' && segments.length === 1) {
     return { valid: true, canonical: '#practice/sandbox' }
   }
+  if (head === 'kernels' && segments.length === 1) {
+    return { valid: true, canonical: '#practice/kernels' }
+  }
   if (head === 'resources') {
     if (segments.length === 1) return { valid: true, canonical: resourcesRoute() }
     const page = segments.length === 2 && tail ? getResourcePage(tail) : undefined
@@ -379,8 +392,18 @@ function isStrictValidHash(rawHash: string): { valid: boolean; reason?: string; 
   }
   if (head === 'practice') {
     if (segments.length === 1) return { valid: true, canonical: '#practice' }
-    if (segments.length === 2 && (tail === 'sandbox' || tail === 'cluster-onboarding')) {
+    if (
+      segments.length === 2 &&
+      (tail === 'sandbox' ||
+        tail === 'cluster-onboarding' ||
+        tail === 'asc02-numa-roofline' ||
+        tail === 'kernels' ||
+        tail === 'kernel-roofline')
+    ) {
       return { valid: true, canonical: `#practice/${tail}` }
+    }
+    if (segments.length === 2 && tail === 'asc02-numa') {
+      return { valid: true, canonical: '#practice/asc02-numa-roofline' }
     }
     if (segments.length === 2 && Object.hasOwn(missionLessons, tail!)) {
       return { valid: true, canonical: `#practice/${Number(tail)}` }
@@ -474,6 +497,9 @@ export function buildLinkGraph(): LinkGraph {
     addNode(`#practice/${level.id}`, 'mission', `Mission ${level.id}: ${level.title}`)
   }
   addNode('#practice/cluster-onboarding', 'mission', clusterOnboardingMission.title)
+  addNode('#practice/asc02-numa-roofline', 'mission', asc02NumaRooflineMission.title)
+  addNode('#practice/kernel-roofline', 'mission', KERNEL_ROOFLINE_TITLE)
+  addNode('#practice/kernels', 'mission', 'Compute Kernel Arena')
   addNode('#practice/sandbox', 'mission', 'Cluster Sandbox')
 
   // 4. Workshop weeks
@@ -570,6 +596,9 @@ export function buildLinkGraph(): LinkGraph {
     for (const missionId of group.missions) {
       addEdge('#practice', `#practice/${missionId}`, `src/practice/workstation.ts:mission-card(${missionId})`, 'content')
     }
+    for (const sandboxId of group.sandboxMissions ?? []) {
+      addEdge('#practice', `#practice/${sandboxId}`, `src/practice/workstation.ts:sandbox-card(${sandboxId})`, 'content')
+    }
   }
   for (const level of levels) {
     const missionRoute = `#practice/${level.id}`
@@ -590,6 +619,7 @@ export function buildLinkGraph(): LinkGraph {
   }
   addEdge('#practice', '#practice/cluster-onboarding', 'src/practice/workstation.ts:sandbox-onboarding', 'content')
   addEdge('#practice', '#practice/sandbox', 'src/practice/workstation.ts:cluster-sandbox', 'content')
+  addEdge('#practice', '#practice/kernels', 'src/practice/workstation.ts:kernel-arena', 'content')
   addEdge('#practice', '#lesson/first-job', 'src/practice/workstation.ts:sandbox-group-lesson', 'content')
   addEdge('#practice/cluster-onboarding', '#practice/sandbox', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
   addEdge('#practice/cluster-onboarding', '#lesson/first-job', 'src/practice/cluster-sandbox.ts:lesson(first-job)', 'content')
@@ -601,9 +631,35 @@ export function buildLinkGraph(): LinkGraph {
     }
   }
   addEdge('#practice/sandbox', '#practice/cluster-onboarding', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
+  addEdge('#practice/sandbox', '#practice/kernels', 'src/practice/cluster-sandbox.ts:kernel-arena', 'content')
   addEdge('#practice/sandbox', '#lesson/first-job', 'src/practice/cluster-sandbox.ts:lesson(first-job)', 'content')
   addEdge('#practice/sandbox', '#lesson/module-load', 'src/practice/cluster-sandbox.ts:lesson(module-load)', 'content')
+  addEdge('#practice/sandbox', '#lesson/numa-first-touch', 'src/practice/cluster-sandbox.ts:lesson(numa-first-touch)', 'content')
   addEdge('#practice/sandbox', '#cluster', 'src/practice/cluster-sandbox.ts:cluster-map', 'content')
+  addEdge('#practice/asc02-numa-roofline', '#practice/sandbox', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
+  addEdge('#practice/asc02-numa-roofline', '#lesson/numa-first-touch', 'src/practice/cluster-sandbox.ts:lesson(numa-first-touch)', 'content')
+  addEdge('#practice/asc02-numa-roofline', '#lesson/cache-lines', 'src/practice/cluster-sandbox.ts:lesson(cache-lines)', 'content')
+  addEdge('#practice/asc02-numa-roofline', '#weeks/asc27-memory-numa', 'src/practice/cluster-sandbox.ts:week(asc27-memory-numa)', 'content')
+  for (const awardKey of ASC02_NUMA_CARDS) {
+    const conceptId = conceptForAward(awardKey)
+    for (const href of extractHtmlRoutes(entryLink(conceptId))) {
+      addEdge('#practice/asc02-numa-roofline', href, `src/practice/cluster-sandbox.ts:card(${awardKey})`, 'content')
+    }
+  }
+  addEdge('#practice/kernel-roofline', '#practice/kernels', 'src/practice/kernel-arena.ts:peer-link', 'content')
+  addEdge('#practice/kernel-roofline', '#lesson/cache-lines', 'src/practice/kernel-arena.ts:lesson(cache-lines)', 'content')
+  addEdge('#practice/kernel-roofline', '#lesson/numa-first-touch', 'src/practice/kernel-arena.ts:lesson(numa-first-touch)', 'content')
+  addEdge('#practice/kernel-roofline', '#weeks/asc27-memory-numa', 'src/practice/kernel-arena.ts:week(asc27-memory-numa)', 'content')
+  for (const awardKey of KERNEL_ROOFLINE_CARDS) {
+    const conceptId = conceptForAward(awardKey)
+    for (const href of extractHtmlRoutes(entryLink(conceptId))) {
+      addEdge('#practice/kernel-roofline', href, `src/practice/kernel-arena.ts:card(${awardKey})`, 'content')
+    }
+  }
+  addEdge('#practice/kernels', '#practice/kernel-roofline', 'src/practice/kernel-arena.ts:peer-link', 'content')
+  addEdge('#practice/kernels', '#lesson/cache-lines', 'src/practice/kernel-arena.ts:lesson(cache-lines)', 'content')
+  addEdge('#practice/kernels', '#lesson/numa-first-touch', 'src/practice/kernel-arena.ts:lesson(numa-first-touch)', 'content')
+  addEdge('#practice/kernels', '#practice/sandbox', 'src/practice/kernel-arena.ts:cluster-sandbox', 'content')
 
   // Weeks index (#weeks) & week detail (#weeks/<id>)
   for (const week of weeks) {
@@ -619,6 +675,9 @@ export function buildLinkGraph(): LinkGraph {
     }
     for (const missionId of week.missions) {
       addEdge(weekRoute, `#practice/${missionId}`, `src/platform/views.ts:week.missions(${missionId})`, 'content')
+    }
+    for (const sandboxId of week.sandboxMissions ?? []) {
+      addEdge(weekRoute, `#practice/${sandboxId}`, `src/platform/views.ts:week.sandboxMissions(${sandboxId})`, 'content')
     }
     for (const conceptId of week.concepts) {
       for (const href of extractHtmlRoutes(entryLink(conceptId))) {
@@ -663,6 +722,13 @@ export function buildLinkGraph(): LinkGraph {
     if (CLUSTER_ONBOARDING_CARDS.some(key => conceptForAward(key) === entry.id)) {
       addEdge(conceptRoute, '#practice/cluster-onboarding', `src/platform/views.ts:concept-sandbox(${entry.id})`, 'content')
       addEdge(conceptRoute, '#practice/sandbox', `src/platform/views.ts:concept-cluster-sandbox(${entry.id})`, 'content')
+    }
+    if (ASC02_NUMA_CARDS.some(key => conceptForAward(key) === entry.id)) {
+      addEdge(conceptRoute, '#practice/asc02-numa-roofline', `src/platform/views.ts:concept-asc02-numa(${entry.id})`, 'content')
+    }
+    if (KERNEL_ROOFLINE_CARDS.some(key => conceptForAward(key) === entry.id)) {
+      addEdge(conceptRoute, '#practice/kernel-roofline', `src/platform/views.ts:concept-kernel-roofline(${entry.id})`, 'content')
+      addEdge(conceptRoute, '#practice/kernels', `src/platform/views.ts:concept-kernel-arena(${entry.id})`, 'content')
     }
     for (const week of weeks) {
       if (week.concepts.includes(entry.id)) {

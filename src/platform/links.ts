@@ -2,8 +2,14 @@ import { entries, entriesForCategory, getCategory, getEntry, routeForEntry, rout
 import type { CategoryDef, EntryDef, LessonId } from '../catalog.ts'
 import type { StageContinuation, StageContinuationLink } from '../stage/types.ts'
 import {
+  ASC02_NUMA_MISSION_ID,
+} from '../practice/asc02-numa-mission.ts'
+import {
   CLUSTER_ONBOARDING_ID,
 } from '../practice/cluster-onboarding-mission.ts'
+import {
+  KERNEL_ROOFLINE_MISSION_ID,
+} from '../practice/kernel-arena-meta.ts'
 import { missionLessons, weeks } from './curriculum.ts'
 
 export function escapeHtml(value: string | number) {
@@ -25,6 +31,7 @@ const lessonReferences: Partial<Record<LessonId, string[]>> = {
   'module-load': ['path', 'environment'],
   'ssh-tmux': ['signals'],
   'cache-lines': ['cache-locality', 'host-memory', 'cpu-sockets'],
+  'numa-first-touch': ['numa-locality', 'cache-locality', 'cpu-sockets', 'host-memory'],
 }
 
 export function conceptsForLesson(id: LessonId) {
@@ -41,6 +48,15 @@ const sandboxLessonLinks: Partial<Record<LessonId, readonly { route: string; lab
   ],
   'module-load': [
     { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
+    { route: '#practice/sandbox', label: 'Cluster Sandbox' },
+  ],
+  'cache-lines': [
+    { route: '#practice/kernel-roofline', label: 'Practice · GEMM Roofline Lab' },
+    { route: '#practice/kernels', label: 'Kernel Arena' },
+  ],
+  'numa-first-touch': [
+    { route: '#practice/asc02-numa-roofline', label: 'Practice · ASC02 NUMA & Roofline' },
+    { route: '#practice/kernel-roofline', label: 'Practice · GEMM Roofline Lab' },
     { route: '#practice/sandbox', label: 'Cluster Sandbox' },
   ],
 }
@@ -103,6 +119,13 @@ export function lessonContinuation(
         kind: 'practice',
       })
     }
+    if (id === 'cache-lines') {
+      secondary.push({
+        route: '#practice/kernel-roofline',
+        label: 'Practice · GEMM Roofline Lab',
+        kind: 'practice',
+      })
+    }
   } else if (id === 'first-job') {
     const onboardingDone = options.completedMissions?.has(CLUSTER_ONBOARDING_ID) ?? false
     kicker = 'Up next · Simulated HPC4 cluster'
@@ -130,6 +153,72 @@ export function lessonContinuation(
             kind: 'practice',
           },
     )
+    if (nextScenario) {
+      secondary.push({
+        route: routeForEntry(nextScenario)!,
+        label: `Next: ${nextScenario.shortTitle}`,
+        kind: 'lesson',
+      })
+    }
+  } else if (id === 'numa-first-touch') {
+    const asc02Done = options.completedMissions?.has(ASC02_NUMA_MISSION_ID) ?? false
+    const kernelDone = options.completedMissions?.has(KERNEL_ROOFLINE_MISSION_ID) ?? false
+    kicker = 'Up next · Dual-socket NUMA & Roofline lab'
+    if (!asc02Done) {
+      primary = {
+        route: '#practice/asc02-numa-roofline',
+        label: 'Practice · ASC02 NUMA & Roofline',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
+          route: '#practice/kernel-roofline',
+          label: 'Practice · GEMM Roofline Lab',
+          kind: 'practice',
+        },
+        {
+          route: '#practice/sandbox',
+          label: 'Cluster Sandbox',
+          kind: 'practice',
+        },
+      )
+    } else if (!kernelDone) {
+      primary = {
+        route: '#practice/kernel-roofline',
+        label: 'Practice · GEMM Roofline Lab',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
+          route: '#practice/asc02-numa-roofline',
+          label: 'Practice · ASC02 NUMA & Roofline',
+          kind: 'practice',
+        },
+        {
+          route: '#practice/kernels',
+          label: 'Kernel Arena',
+          kind: 'practice',
+        },
+      )
+    } else {
+      primary = {
+        route: '#practice/sandbox',
+        label: 'Open Cluster Sandbox',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
+          route: '#practice/asc02-numa-roofline',
+          label: 'Practice · ASC02 NUMA & Roofline',
+          kind: 'practice',
+        },
+        {
+          route: '#practice/kernel-roofline',
+          label: 'Practice · GEMM Roofline Lab',
+          kind: 'practice',
+        },
+      )
+    }
     if (nextScenario) {
       secondary.push({
         route: routeForEntry(nextScenario)!,

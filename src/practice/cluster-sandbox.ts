@@ -1,6 +1,11 @@
 import type { SandboxWorkbenchHandle } from '@malsuryc/sandbox/ui'
 import type { Game } from './engine/game.ts'
 import {
+  ASC02_NUMA_CARDS,
+  ASC02_NUMA_MISSION_ID,
+  asc02NumaRooflineMission,
+} from './asc02-numa-mission.ts'
+import {
   CLUSTER_ONBOARDING_CARDS,
   CLUSTER_ONBOARDING_ID,
   CLUSTER_SANDBOX_STARTERS,
@@ -21,6 +26,24 @@ export function mountClusterSandboxPage(
   game: Game,
 ): MountedClusterSandbox {
   const isOnboarding = mode === 'cluster-onboarding'
+  const isAsc02Numa = mode === 'asc02-numa-roofline'
+  const isGuidedMission = isOnboarding || isAsc02Numa
+  const activeMissionSpec = isOnboarding
+    ? clusterOnboardingMission
+    : isAsc02Numa
+      ? asc02NumaRooflineMission
+      : null
+  const activeMissionId = isOnboarding
+    ? CLUSTER_ONBOARDING_ID
+    : isAsc02Numa
+      ? ASC02_NUMA_MISSION_ID
+      : null
+  const activeCards = isOnboarding
+    ? CLUSTER_ONBOARDING_CARDS
+    : isAsc02Numa
+      ? ASC02_NUMA_CARDS
+      : []
+
   let disposed = false
   let handle: SandboxWorkbenchHandle | null = null
 
@@ -28,7 +51,7 @@ export function mountClusterSandboxPage(
   wrapper.className = 'cluster-sandbox-page'
   wrapper.dataset.sandboxMode = mode
 
-  const peerLink = isOnboarding
+  const peerLink = isGuidedMission
     ? `<a class="mode-link" data-route="#practice/sandbox" href="#practice/sandbox">Open Cluster Sandbox →</a>`
     : `<a class="mode-link is-next-mission" data-route="#practice/cluster-onboarding" href="#practice/cluster-onboarding">Guided Onboarding Practice →</a>`
 
@@ -53,27 +76,52 @@ export function mountClusterSandboxPage(
           <a class="mode-link" data-route="#practice" href="#practice">All missions</a>
         </div>
       </div>`
-    : `<div class="cluster-sandbox-bar" data-tone="blue">
-        <div class="cluster-sandbox-bar-links">
-          <a class="mode-link mission-all-link" data-route="#practice" href="#practice">← All missions</a>
-          ${link('#lesson/first-job', 'Learn · First Job Submission')}
-          ${link('#lesson/module-load', 'Learn · Module Load & PATH')}
-          ${link('#cluster', 'Inspect · HPC4 Cluster Map')}
+    : isAsc02Numa
+      ? `<div class="cluster-sandbox-bar" data-tone="amber">
+          <div class="cluster-sandbox-bar-links">
+            <a class="mode-link mission-all-link" data-route="#practice" href="#practice">← All missions</a>
+            ${link('#lesson/numa-first-touch', 'Learn · First-Touch & NUMA')}
+            ${link('#lesson/cache-lines', 'Learn · Cache Lines')}
+            ${link('#weeks/asc27-memory-numa', 'ASC02 brief')}
+            <span class="mission-ref-label">Cards:</span>
+            ${ASC02_NUMA_CARDS.map(key => entryLink(conceptForAward(key))).join('')}
+          </div>
+          <div class="cluster-sandbox-bar-actions">
+            <span class="status-pill" data-sandbox-status>Active practice</span>
+            ${peerLink}
+          </div>
         </div>
-        <div class="cluster-sandbox-bar-actions">
-          <span class="status-pill">Simulated HPC4 · Free Play</span>
-          ${peerLink}
-        </div>
-      </div>`
+        <div class="mission-complete-banner" data-tone="amber" data-sandbox-complete hidden>
+          <p data-sandbox-outcome role="status"></p>
+          <div class="mission-complete-actions">
+            <a class="mode-link is-complete-cta" data-route="#weeks/asc27-memory-numa" href="#weeks/asc27-memory-numa">Back to ASC02 brief →</a>
+            <a class="mode-link" data-route="#practice/sandbox" href="#practice/sandbox">Open Cluster Sandbox →</a>
+            <a class="mode-link" data-route="#practice" href="#practice">All missions</a>
+          </div>
+        </div>`
+      : `<div class="cluster-sandbox-bar" data-tone="blue">
+          <div class="cluster-sandbox-bar-links">
+            <a class="mode-link mission-all-link" data-route="#practice" href="#practice">← All missions</a>
+            ${link('#lesson/first-job', 'Learn · First Job Submission')}
+            ${link('#lesson/module-load', 'Learn · Module Load & PATH')}
+            ${link('#lesson/numa-first-touch', 'Learn · First-Touch & NUMA')}
+            ${link('#practice/kernels', 'Kernel Arena')}
+            ${link('#cluster', 'Inspect · HPC4 Cluster Map')}
+          </div>
+          <div class="cluster-sandbox-bar-actions">
+            <span class="status-pill">Simulated HPC4 · Free Play</span>
+            ${peerLink}
+          </div>
+        </div>`
 
   wrapper.innerHTML = `${contextStripHtml}
     <div class="cluster-sandbox-mount" data-sandbox-mount>
       <div class="lesson-loading" role="status">Loading simulated HPC4 cluster…</div>
     </div>`
 
-  const syncOnboardingStatus = (outcomeText?: string) => {
-    if (!isOnboarding) return
-    const done = game.isComplete(CLUSTER_ONBOARDING_ID)
+  const syncGuidedStatus = (outcomeText?: string) => {
+    if (!isGuidedMission || activeMissionId === null) return
+    const done = game.isComplete(activeMissionId)
     const pill = wrapper.querySelector<HTMLElement>('[data-sandbox-status]')
     if (pill) {
       pill.textContent = done ? 'Complete ✓' : 'Active practice'
@@ -83,12 +131,13 @@ export function mountClusterSandboxPage(
     const outcome = wrapper.querySelector<HTMLElement>('[data-sandbox-outcome]')
     if (banner && outcome) {
       banner.hidden = !done
-      outcome.textContent = done
-        ? (outcomeText ?? 'Cluster Onboarding complete ✓ · Login Node, Slurm, Lmod, and Shared Storage cards marked practiced.')
-        : ''
+      const defaultMsg = isAsc02Numa
+        ? 'ASC02 NUMA & Roofline complete ✓ · NUMA Locality, Cache Locality, Hardware Telemetry, and Slurm cards marked practiced.'
+        : 'Cluster Onboarding complete ✓ · Login Node, Slurm, Lmod, and Shared Storage cards marked practiced.'
+      outcome.textContent = done ? (outcomeText ?? defaultMsg) : ''
     }
   }
-  syncOnboardingStatus()
+  syncGuidedStatus()
 
   host.replaceChildren(wrapper)
 
@@ -104,15 +153,15 @@ export function mountClusterSandboxPage(
       mountSlot.replaceChildren(mountRoot)
       const mounted = await mountSandbox(
         mountRoot,
-        isOnboarding
+        activeMissionSpec && activeMissionId !== null
           ? {
               chrome: 'embedded',
-              mission: clusterOnboardingMission,
+              mission: activeMissionSpec,
               storageKeyPrefix: SANDBOX_STORAGE_PREFIX,
               onComplete(evaluation) {
                 if (disposed) return
-                game.store.complete(CLUSTER_ONBOARDING_ID, [...CLUSTER_ONBOARDING_CARDS])
-                syncOnboardingStatus(`${evaluation.summary} Atlas cards marked practiced.`)
+                game.store.complete(activeMissionId, [...activeCards])
+                syncGuidedStatus(`${evaluation.summary} Atlas cards marked practiced.`)
               },
             }
           : {

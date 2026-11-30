@@ -117,6 +117,13 @@ export const codex: Readonly<Record<string, CodexCard>> = {
     lookup: 'Inspect cache sizes with lscpu | grep -i cache and compare loop orders under gcc -O3 -std=c11.',
     review: 'Check which array index moves fastest in the innermost loop and verify numerical error against an FP64 reference.',
   },
+  'numa-locality': {
+    title: 'NUMA & first-touch locality',
+    definition: 'Multi-socket nodes split DDR5 across per-socket NUMA domains; Linux backs each virtual page on the NUMA node of the thread that writes it first.',
+    takeaway: 'Serial initialization traps pages on Socket 0 and starves Socket 1 over UPI; parallelize init and pin threads with OMP_PROC_BIND=close.',
+    lookup: 'Compare lscpu, numactl --hardware, and numactl --cpunodebind=0 --membind=1 perf stat -e LLC-load-misses ./stencil 4096.',
+    review: 'Verify both array initialization and compute loops share the same parallel schedule and check OMP_PROC_BIND / --cpus-per-task.',
+  },
 }
 
 export function conceptForAward(key: string): string {

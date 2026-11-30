@@ -1,6 +1,12 @@
 import type { MissionSpec } from '@malsuryc/sandbox'
 
-export type ClusterSandboxRoute = 'sandbox' | 'cluster-onboarding'
+import type { KernelArenaRoute } from './kernel-arena-meta.ts'
+
+export type ClusterSandboxRoute =
+  | 'sandbox'
+  | 'cluster-onboarding'
+  | 'asc02-numa-roofline'
+  | KernelArenaRoute
 
 /** Reserved numeric ID in ProgressStore.completed so existing Progress schema stays unchanged. */
 export const CLUSTER_ONBOARDING_ID = 101
@@ -19,6 +25,7 @@ export const CLUSTER_SANDBOX_STARTERS: readonly string[] = [
   'sinfo',
   'module avail',
   'srun -p gpu-a30 -G 1 --pty /bin/bash',
+  'module load gcc/13.2 && srun -p cpu -c 4 gemm_bench -k simd128 --n 256',
   'vim examples/gpu_probe.sbatch',
   'sbatch examples/gpu_probe.sbatch',
   'sacct',
@@ -28,7 +35,7 @@ export const CLUSTER_SANDBOX_STARTERS: readonly string[] = [
  * Splits a shell command line on unquoted `;`, `&&`, `||`, `|`, and `&`,
  * tokenizes each simple command, and strips leading `env` / `KEY=VALUE` prefixes.
  */
-function parseInvokedCommands(commandLine: string): string[][] {
+export function parseInvokedCommands(commandLine: string): string[][] {
   const segments: string[][] = []
   let current: string[] = []
   let token = ''

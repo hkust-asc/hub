@@ -1,5 +1,11 @@
 import { categories, entries, routeForEntry } from '../catalog.ts'
+import { ASC02_NUMA_CARDS, asc02NumaRooflineMission } from '../practice/asc02-numa-mission.ts'
 import { clusterOnboardingMission, CLUSTER_ONBOARDING_CARDS } from '../practice/cluster-onboarding-mission.ts'
+import {
+  KERNEL_ROOFLINE_CARDS,
+  KERNEL_ROOFLINE_OBJECTIVE,
+  KERNEL_ROOFLINE_TITLE,
+} from '../practice/kernel-arena-meta.ts'
 import { levels } from '../practice/engine/levels/index.ts'
 import { weeks } from './curriculum.ts'
 import { escapeHtml as esc } from './links.ts'
@@ -22,10 +28,28 @@ const destinations: Destination[] = [
     words: `${clusterOnboardingMission.objective} sinfo sbatch srun sacct lmod scratch gpu-a30 ${CLUSTER_ONBOARDING_CARDS.join(' ')}`,
   },
   {
+    route: '#practice/asc02-numa-roofline',
+    title: asc02NumaRooflineMission.title,
+    kind: 'Practice · ASC02 Sandbox',
+    words: `${asc02NumaRooflineMission.objective} asc02 numa first-touch numactl perf stat stream stencil roofline omp_proc_bind upi ${ASC02_NUMA_CARDS.join(' ')}`,
+  },
+  {
+    route: '#practice/kernel-roofline',
+    title: KERNEL_ROOFLINE_TITLE,
+    kind: 'Practice · Kernel Arena',
+    words: `${KERNEL_ROOFLINE_OBJECTIVE} asc02 gemm roofline tile l1d wasm simd128 webgpu wgsl f64 f32 frobenius ${KERNEL_ROOFLINE_CARDS.join(' ')}`,
+  },
+  {
+    route: '#practice/kernels',
+    title: 'Compute Kernel Arena (Wasm SIMD128 & WebGPU)',
+    kind: 'Sandbox',
+    words: 'kernels arena wasm simd128 webgpu wgsl gemm naive_ijk reordered_ikj tiled_b32 roofline tile l1d f64 f32',
+  },
+  {
     route: '#practice/sandbox',
     title: 'Cluster Sandbox (login01 + gpu-a30)',
     kind: 'Sandbox',
-    words: 'free play sandbox login01 gpu01 gpu-a30 slurm sinfo sbatch srun pty lmod module vim nano scratch',
+    words: 'free play sandbox login01 gpu01 gpu-a30 slurm sinfo sbatch srun pty lmod module vim nano scratch gemm_bench',
   },
   ...weeks.map(w => ({ route: `#weeks/${w.id}`, title: w.title, kind: 'Weeks', words: `${w.id} ${w.quests.map(q => q.title).join(' ')}` })),
   ...categories.map(c => ({ route: `#atlas/${c.id}`, title: c.name, kind: 'Domain', words: c.subtitle })),

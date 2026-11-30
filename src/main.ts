@@ -47,6 +47,7 @@ const lessonLoaders: Record<LessonId, () => Promise<{ lesson: StageScenarioOptio
   'first-job': () => import('./first-job/player'),
   'module-load': () => import('./module-load/player'),
   'cache-lines': () => import('./cache-lines/player'),
+  'numa-first-touch': () => import('./numa-first-touch/player'),
 }
 
 const app = document.querySelector<HTMLDivElement>('#app')!
@@ -442,11 +443,17 @@ function render(): void {
       : page.view === 'practice'
         ? page.sandbox === 'sandbox'
           ? 'Cluster Sandbox'
-          : page.sandbox === 'cluster-onboarding'
-            ? 'Practice · Cluster Onboarding'
-            : page.mission
-              ? `Practice · Mission ${page.mission}`
-              : 'Practice missions'
+          : page.sandbox === 'kernels'
+            ? 'Compute Kernel Arena'
+            : page.sandbox === 'cluster-onboarding'
+              ? 'Practice · Cluster Onboarding'
+              : page.sandbox === 'asc02-numa-roofline'
+                ? 'Practice · ASC02 NUMA & Roofline'
+                : page.sandbox === 'kernel-roofline'
+                  ? 'Practice · GEMM Roofline Lab'
+                  : page.mission
+                    ? `Practice · Mission ${page.mission}`
+                    : 'Practice missions'
       : page.view === 'weeks' ? (weeks.find(w => w.id === page.week)?.title ?? 'Weekly workshops')
       : page.view === 'resources' ? resourcePageTitle(page.detail)
       : getEntry(page.id)!.title

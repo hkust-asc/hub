@@ -4,9 +4,21 @@ import { renderGlyph } from '../glyphs.ts'
 import { clusterTopics, topics } from '../model.ts'
 import type { MountedClusterSandbox } from '../practice/cluster-sandbox.ts'
 import {
+  ASC02_NUMA_CARDS,
+  ASC02_NUMA_MISSION_ID,
+  asc02NumaRooflineMission,
+} from '../practice/asc02-numa-mission.ts'
+import {
   CLUSTER_ONBOARDING_CARDS,
+  CLUSTER_ONBOARDING_ID,
   clusterOnboardingMission,
 } from '../practice/cluster-onboarding-mission.ts'
+import type { MountedKernelArenaPage } from '../practice/kernel-arena.ts'
+import {
+  KERNEL_ROOFLINE_CARDS,
+  KERNEL_ROOFLINE_MISSION_ID,
+  KERNEL_ROOFLINE_TITLE,
+} from '../practice/kernel-arena-meta.ts'
 import { STAGE1_BENCH_MISSION_ID } from '../practice/stage1-bench-mission.ts'
 import type { MountedStage1BenchPage } from '../practice/stage1-bench-workbench.ts'
 import { Game } from '../practice/engine/game.ts'
@@ -15,7 +27,7 @@ import { progressStore } from '../practice/engine/storage.ts'
 import { PracticeDesk } from '../practice/workstation.ts'
 import { codex, conceptForAward } from './codex.ts'
 import { weeks } from './curriculum.ts'
-import type { FieldQuest, WorkshopWeek } from './curriculum.ts'
+import type { FieldQuest, SandboxPracticeId, WorkshopWeek } from './curriculum.ts'
 import { conceptNeighbors, conceptsForLesson, escapeHtml as esc, lessonLinks, link } from './links.ts'
 import { browserStorage } from './progress.ts'
 import type { LearningProgress } from './progress.ts'
@@ -24,7 +36,7 @@ import { renderWorkshopMaterialsLink, showResources } from './resources.ts'
 
 type Page = Extract<ParsedRoute, { view: 'learn' | 'practice' | 'weeks' | 'concept' | 'resources' }>
 let practice: PracticeDesk | undefined
-let activeSandbox: MountedClusterSandbox | MountedStage1BenchPage | null = null
+let activeSandbox: MountedClusterSandbox | MountedKernelArenaPage | MountedStage1BenchPage | null = null
 let sandboxLoadToken = 0
 
 function desk() { return practice ??= new PracticeDesk(new Game(browserStorage())) }
@@ -95,6 +107,17 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
           link('#practice/sandbox', 'Cluster Sandbox'),
         ]
       : []),
+    ...(ASC02_NUMA_CARDS.some(key => conceptForAward(key) === e.id)
+      ? [
+          link('#practice/asc02-numa-roofline', `Practice · ${asc02NumaRooflineMission.title}`),
+        ]
+      : []),
+    ...(KERNEL_ROOFLINE_CARDS.some(key => conceptForAward(key) === e.id)
+      ? [
+          link('#practice/kernel-roofline', `Practice · ${KERNEL_ROOFLINE_TITLE}`),
+          link('#practice/kernels', 'Kernel Arena'),
+        ]
+      : []),
     ...weeks.filter(w => w.concepts.includes(e.id)).map(w => link(`#weeks/${w.id}`, w.title)),
   ]
   return `<article class="concept-sheet" data-tone="${e.tone}">
@@ -112,10 +135,44 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
 
 type WeekStageNum = '01' | '02' | '03' | '04'
 
-const practiceAwardConcepts = new Set([
-  ...levels.flatMap(m => m.cards.map(conceptForAward)),
-  ...CLUSTER_ONBOARDING_CARDS.map(conceptForAward),
-])
+function sandboxPracticeMeta(id: SandboxPracticeId) {
+  if (id === 'asc02-numa-roofline') {
+    return {
+      id,
+      numericId: ASC02_NUMA_MISSION_ID,
+      route: '#practice/asc02-numa-roofline',
+      title: asc02NumaRooflineMission.title,
+    }
+  }
+  if (id === 'kernel-roofline') {
+    return {
+      id,
+      numericId: KERNEL_ROOFLINE_MISSION_ID,
+      route: '#practice/kernel-roofline',
+      title: KERNEL_ROOFLINE_TITLE,
+    }
+  }
+  return {
+    id,
+    numericId: CLUSTER_ONBOARDING_ID,
+    route: '#practice/cluster-onboarding',
+    title: clusterOnboardingMission.title,
+  }
+}
+
+function weekAwardableConcepts(w: WorkshopWeek): Set<string> {
+  const fromLevels = w.missions.flatMap(
+    mid => levels.find(item => item.id === mid)?.cards.map(conceptForAward) ?? [],
+  )
+  const fromSandboxes = (w.sandboxMissions ?? []).flatMap(sid =>
+    sid === 'asc02-numa-roofline'
+      ? ASC02_NUMA_CARDS.map(conceptForAward)
+      : sid === 'kernel-roofline'
+        ? KERNEL_ROOFLINE_CARDS.map(conceptForAward)
+        : CLUSTER_ONBOARDING_CARDS.map(conceptForAward),
+  )
+  return new Set([...fromLevels, ...fromSandboxes])
+}
 
 function questHref(w: WorkshopWeek, q: FieldQuest): string {
   return q.href ?? `${w.source}#${q.anchor}`
@@ -127,19 +184,25 @@ function computeWeekProgression(
   gameInstance: Pick<Game, 'isComplete' | 'isUnlocked' | 'store'>,
 ) {
   const lessonsDone = w.lessons.filter(lid => progress.lessons.get(lid)?.completed).length
-  const missionsDone = w.missions.filter(mid => gameInstance.isComplete(mid)).length
+  const sandboxMetas = (w.sandboxMissions ?? []).map(sandboxPracticeMeta)
+  const missionsTotal = w.missions.length + sandboxMetas.length
+  const missionsDone =
+    w.missions.filter(mid => gameInstance.isComplete(mid)).length +
+    sandboxMetas.filter(sm => gameInstance.isComplete(sm.numericId)).length
   const questsDone = w.quests.filter(q => progress.checked.has(`${w.id}/${q.id}`)).length
   const practicedSet = new Set(gameInstance.store.state.cards.map(conceptForAward))
-  const awardableConcepts = w.concepts.filter(cid => practiceAwardConcepts.has(cid))
+  const weekTargets = weekAwardableConcepts(w)
+  const awardableConcepts = w.concepts.filter(cid => weekTargets.has(cid))
   const conceptsPracticed = awardableConcepts.filter(cid => practicedSet.has(cid)).length
   const conceptsTargetCount = awardableConcepts.length
 
   const nextLessonId = w.lessons.find(lid => !progress.lessons.get(lid)?.completed)
   const nextMissionId = w.missions.find(mid => !gameInstance.isComplete(mid) && gameInstance.isUnlocked(mid))
     ?? w.missions.find(mid => !gameInstance.isComplete(mid))
+  const nextSandboxMission = sandboxMetas.find(sm => !gameInstance.isComplete(sm.numericId))
   const activeStage: WeekStageNum = nextLessonId
     ? '01'
-    : nextMissionId
+    : nextMissionId || nextSandboxMission
       ? '02'
       : questsDone < w.quests.length
         ? '03'
@@ -164,6 +227,13 @@ function computeWeekProgression(
         external: false,
       }
     }
+    if (nextSandboxMission) {
+      return {
+        route: nextSandboxMission.route,
+        label: `Continue 02 / Practice: ${nextSandboxMission.title} →`,
+        external: false,
+      }
+    }
     if (questsDone < w.quests.length) {
       const nextQuest = w.quests.find(q => !progress.checked.has(`${w.id}/${q.id}`))!
       return {
@@ -182,7 +252,7 @@ function computeWeekProgression(
 
   const stages = [
     { num: '01' as const, name: 'Learn', count: `${lessonsDone}/${w.lessons.length}`, done: lessonsDone === w.lessons.length },
-    { num: '02' as const, name: 'Practice', count: `${missionsDone}/${w.missions.length}`, done: missionsDone === w.missions.length },
+    { num: '02' as const, name: 'Practice', count: `${missionsDone}/${missionsTotal}`, done: missionsDone === missionsTotal },
     { num: '03' as const, name: 'Field quests', count: `${questsDone}/${w.quests.length}`, done: questsDone === w.quests.length },
     { num: '04' as const, name: 'Atlas', count: `${conceptsPracticed}/${conceptsTargetCount}`, done: conceptsTargetCount > 0 && conceptsPracticed === conceptsTargetCount },
   ] as const
@@ -190,12 +260,15 @@ function computeWeekProgression(
   return {
     lessonsDone,
     missionsDone,
+    missionsTotal,
+    sandboxMetas,
     questsDone,
     practicedSet,
     conceptsPracticed,
     conceptsTargetCount,
     nextLessonId,
     nextMissionId,
+    nextSandboxMission,
     activeStage,
     recommended,
     stages,
@@ -216,10 +289,12 @@ export function renderWeekView(
   if (!id) {
     return `<p class="mode-intro">The visual guide and browser drills accompany the weekly workshops. Field instructions and submissions stay in the workshop repository.</p>
     <div class="mode-grid">${weeks.map(w => {
+      const sMetas = (w.sandboxMissions ?? []).map(sandboxPracticeMeta)
+      const mTotal = w.missions.length + sMetas.length
       const lDone = w.lessons.filter(lid => progress.lessons.get(lid)?.completed).length
-      const mDone = w.missions.filter(mid => gameInstance.isComplete(mid)).length
+      const mDone = w.missions.filter(mid => gameInstance.isComplete(mid)).length + sMetas.filter(sm => gameInstance.isComplete(sm.numericId)).length
       const qDone = w.quests.filter(q => progress.checked.has(`${w.id}/${q.id}`)).length
-      return `<article class="mode-card" data-tone="amber"><div class="mode-card-top"><span class="mode-meta">Workshop · 01 → 04 flow</span><span class="status-pill${lDone === w.lessons.length && mDone === w.missions.length && qDone === w.quests.length ? ' is-done' : ''}">${lDone}/${w.lessons.length} learn · ${mDone}/${w.missions.length} practice · ${qDone}/${w.quests.length} quests</span></div>
+      return `<article class="mode-card" data-tone="amber"><div class="mode-card-top"><span class="mode-meta">Workshop · 01 → 04 flow</span><span class="status-pill${lDone === w.lessons.length && mDone === mTotal && qDone === w.quests.length ? ' is-done' : ''}">${lDone}/${w.lessons.length} learn · ${mDone}/${mTotal} practice · ${qDone}/${w.quests.length} quests</span></div>
       <h2>${link(`#weeks/${w.id}`, w.title)}</h2><p>${esc(w.description)}</p></article>`
     }).join('')}</div>
     <p class="mode-note">Subsequent weeks follow the ASC27 Stage 1–4 pace as workshops progress: cache &amp; NUMA profiling, MPI &amp; CUDA tiling, then AI systems &amp; HPL/HPCG.</p>`
@@ -229,12 +304,15 @@ export function renderWeekView(
   const {
     lessonsDone,
     missionsDone,
+    missionsTotal,
+    sandboxMetas,
     questsDone,
     practicedSet,
     conceptsPracticed,
     conceptsTargetCount,
     nextLessonId,
     nextMissionId,
+    nextSandboxMission,
     activeStage,
     recommended,
     stages,
@@ -285,25 +363,36 @@ export function renderWeekView(
       }).join('')}</div>
     </section>
     <section class="mode-panel step-panel${activeStage === '02' ? ' is-recommended-stage' : ''}" data-week-panel="02" data-tone="green">
-      <div class="mode-card-top"><span class="step-kicker">02 / Practice</span><span class="status-pill${missionsDone === w.missions.length ? ' is-done' : ''}">${missionsDone} / ${w.missions.length} completed</span></div>
+      <div class="mode-card-top"><span class="step-kicker">02 / Practice</span><span class="status-pill${missionsDone === missionsTotal ? ' is-done' : ''}">${missionsDone} / ${missionsTotal} completed</span></div>
       <h2>Rehearse in the browser</h2>
-      <div class="week-item-list">${w.missions.map(mid => {
-        const m = levels.find(item => item.id === mid)!
-        const done = gameInstance.isComplete(mid)
-        const unlocked = gameInstance.isUnlocked(mid)
-        const isNext = !nextLessonId && mid === nextMissionId && unlocked
-        const badgeText = done
-          ? 'Complete ✓'
-          : isNext
-            ? 'Next up →'
-            : unlocked
-              ? 'Available'
-              : 'Locked'
-        return `<a class="mode-link week-item-link${done ? ' is-done' : isNext ? ' is-next-up' : !unlocked ? ' is-locked-link' : ''}" data-week-mission="${mid}" data-status="${done ? 'complete' : isNext ? 'next' : unlocked ? 'available' : 'locked'}" data-route="#practice/${mid}" href="#practice/${mid}">
-          <span class="week-item-title">${mid}. ${esc(m.title)}</span>
-          <span class="status-pill${done ? ' is-done' : !unlocked ? ' is-locked' : isNext ? ' is-next' : ''}">${badgeText}</span>
-        </a>`
-      }).join('')}</div>
+      <div class="week-item-list">${[
+        ...w.missions.map(mid => {
+          const m = levels.find(item => item.id === mid)!
+          const done = gameInstance.isComplete(mid)
+          const unlocked = gameInstance.isUnlocked(mid)
+          const isNext = !nextLessonId && mid === nextMissionId && unlocked
+          const badgeText = done
+            ? 'Complete ✓'
+            : isNext
+              ? 'Next up →'
+              : unlocked
+                ? 'Available'
+                : 'Locked'
+          return `<a class="mode-link week-item-link${done ? ' is-done' : isNext ? ' is-next-up' : !unlocked ? ' is-locked-link' : ''}" data-week-mission="${mid}" data-status="${done ? 'complete' : isNext ? 'next' : unlocked ? 'available' : 'locked'}" data-route="#practice/${mid}" href="#practice/${mid}">
+            <span class="week-item-title">${mid}. ${esc(m.title)}</span>
+            <span class="status-pill${done ? ' is-done' : !unlocked ? ' is-locked' : isNext ? ' is-next' : ''}">${badgeText}</span>
+          </a>`
+        }),
+        ...sandboxMetas.map(sm => {
+          const done = gameInstance.isComplete(sm.numericId)
+          const isNext = !nextLessonId && !nextMissionId && nextSandboxMission?.id === sm.id
+          const badgeText = done ? 'Complete ✓' : isNext ? 'Next up →' : 'Available'
+          return `<a class="mode-link week-item-link${done ? ' is-done' : isNext ? ' is-next-up' : ''}" data-week-mission="${esc(sm.id)}" data-status="${done ? 'complete' : isNext ? 'next' : 'available'}" data-route="${esc(sm.route)}" href="${esc(sm.route)}">
+            <span class="week-item-title">${esc(sm.title)}</span>
+            <span class="status-pill${done ? ' is-done' : isNext ? ' is-next' : ''}">${badgeText}</span>
+          </a>`
+        }),
+      ].join('')}</div>
     </section>
     <section class="mode-panel step-panel${activeStage === '03' ? ' is-recommended-stage' : ''}" data-week-panel="03" data-tone="amber"><div class="mode-card-top"><span class="step-kicker">03 / Field quests</span><span id="week-count" class="status-pill${questsDone === w.quests.length ? ' is-done' : ''}" role="status">${questsDone} / ${w.quests.length} marked done</span></div><h2>${esc(w.fieldHeading ?? 'On the training server')}</h2>
     <p>${w.fieldLead
@@ -345,6 +434,21 @@ export function showPage(host: HTMLElement, route: Page, progress: LearningProgr
     if (route.sandbox) {
       const mode = route.sandbox
       const token = ++sandboxLoadToken
+      if (mode === 'kernels' || mode === 'kernel-roofline') {
+        host.innerHTML = '<div class="lesson-loading">Loading freestanding Wasm SIMD128 &amp; WebGPU kernel arena…</div>'
+        void import('../practice/kernel-arena.ts')
+          .then(({ mountKernelArenaPage }) => {
+            if (token !== sandboxLoadToken) return
+            activeSandbox = mountKernelArenaPage(host, mode, d.game)
+          })
+          .catch(error => {
+            console.error('Could not open Compute Kernel Arena', error)
+            if (token === sandboxLoadToken) {
+              host.textContent = 'This kernel arena could not be loaded. Reload to try again.'
+            }
+          })
+        return
+      }
       host.innerHTML = '<div class="lesson-loading">Loading simulated HPC4 cluster…</div>'
       void import('../practice/cluster-sandbox.ts')
         .then(({ mountClusterSandboxPage }) => {
