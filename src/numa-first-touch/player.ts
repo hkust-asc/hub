@@ -13,14 +13,14 @@ export const lesson: StageScenarioOptions<NumaVariant> = {
     label: 'Placement policy',
     defaultId: 'serial',
     options: [
-      { id: 'serial', label: 'Serial init / remote' },
+      { id: 'serial', label: 'Serial init (Core 0)' },
       { id: 'parallel', label: 'Parallel + close' },
     ],
   },
   footer: {
-    note: 'Dual-socket Xeon Gold 6448Y schematic (2 × 32C, 2 × 8ch DDR5 ~372 GB/s STREAM Triad, I = 0.25 FLOP/B at N = 4096)',
+    note: 'Dual-socket Xeon Gold 6448Y schematic (2 × 32C, 2 × 8ch DDR5 ~372 GB/s STREAM Triad; 256 GiB on sandbox cpu01, 512 GB on HPC4 A30 nodes)',
     sourceLabel: 'Open Stage 1 NUMA & Roofline lab',
-    sourceHref: 'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html',
+    sourceHref: 'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html#numa',
   },
   mountScene: canvas => createSchematicStageScene(canvas, numaStageSpec),
 }

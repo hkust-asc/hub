@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { SandboxSession } from '@malsuryc/sandbox'
 import { climbTheRooflineMission, createKernelSession } from '@malsuryc/sandbox/kernels'
-import { fallbackBackTarget, parseRoute, trailSnapshotForCurrent } from '../src/catalog.ts'
+import { fallbackBackTarget, getEntry, parseRoute, trailSnapshotForCurrent } from '../src/catalog.ts'
 import { conceptForAward } from '../src/platform/codex.ts'
 import { weeks } from '../src/platform/curriculum.ts'
 import { lessonContinuation } from '../src/platform/links.ts'
+import { getResourcePage } from '../src/platform/resource-catalog.ts'
+import { renderResourcePage } from '../src/platform/resources.ts'
 import { searchDestinations } from '../src/platform/search.ts'
+import { questHref, renderConceptSheet } from '../src/platform/views.ts'
 import {
   ASC02_NUMA_CARDS,
   ASC02_NUMA_MISSION_ID,
@@ -55,14 +58,40 @@ test('ASC02 week, numa-first-touch scenario, asc02-numa-roofline, and kernel-roo
   const asc02Week = weeks.find(w => w.id === 'asc27-memory-numa')
   assert.ok(asc02Week)
   assert.equal(asc02Week.title, 'ASC02: Memory Wall, NUMA & Roofline')
-  assert.deepEqual(asc02Week.lessons, ['numa-first-touch'])
+  assert.deepEqual(asc02Week.lessons, ['numa-first-touch', 'cache-tiling'])
   assert.deepEqual(asc02Week.sandboxMissions, ['asc02-numa-roofline', 'kernel-roofline'])
+  assert.deepEqual(
+    asc02Week.quests.map(q => questHref(asc02Week, q)),
+    [
+      'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html#cache',
+      'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html#numa',
+      'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html#roofline',
+    ],
+  )
+
+  const asc02Resource = getResourcePage('asc27-memory-numa')
+  assert.ok(asc02Resource)
+  assert.match(renderResourcePage(asc02Resource), /href="#weeks\/asc27-memory-numa"[^>]*>Follow in Weeks/)
+
+  for (const cid of ['cpu-sockets', 'host-memory'] as const) {
+    const sheet = renderConceptSheet(getEntry(cid)!)
+    assert.match(sheet, /Look it up in the CLI/)
+    assert.match(sheet, /When reviewing a suggested command/)
+  }
 
   const hits = searchDestinations('numactl roofline')
   assert.ok(hits.some(item => item.route === '#practice/asc02-numa-roofline'))
   assert.ok(searchDestinations('simd128 wgsl').some(item => item.route === '#practice/kernel-roofline'))
   assert.ok(searchDestinations('simd128 wgsl').some(item => item.route === '#practice/kernels'))
   assert.ok(searchDestinations('first-touch numa').some(item => item.route === '#lesson/numa-first-touch'))
+  assert.ok(searchDestinations('cache tiling simd128').some(item => item.route === '#lesson/cache-tiling'))
+
+  const tilingCont = lessonContinuation('cache-tiling', { completedMissions: new Set() })
+  assert.equal(tilingCont.primary.route, '#practice/kernel-roofline')
+  const tilingAfter = lessonContinuation('cache-tiling', {
+    completedMissions: new Set([ASC02_NUMA_MISSION_ID, KERNEL_ROOFLINE_MISSION_ID]),
+  })
+  assert.equal(tilingAfter.primary.route, '#practice/kernels')
 
   const contBefore = lessonContinuation('numa-first-touch', { completedMissions: new Set() })
   assert.equal(contBefore.primary.route, '#practice/asc02-numa-roofline')
@@ -147,11 +176,12 @@ test('asc02-numa-roofline mission enforces dual-socket srun, numactl + perf stat
   await session.run('exit')
   assert.equal(session.host, 'login01')
 
-  // Negative control 2: hand-forging /scratch/cadet/numa/roofline_report.txt without a real 2-socket batch run must fail
+  // Negative control 2: hand-forging /scratch/cadet/numa/roofline_report.txt + reading it without a real 2-socket batch run must fail
   await session.writeFile(
     '/scratch/cadet/numa/roofline_report.txt',
     'job_id=9999999 host=cpu01\nbottleneck="2-socket DRAM"\nverification: max_rel_error=8.4e-16 [PASS]\n',
   )
+  await session.run('cat /scratch/cadet/numa/roofline_report.txt')
   assert.equal((await session.evaluateMission())!.checkpoints[3]?.passed, false)
 
   // Fix numa_stencil.sbatch (-c 64, /scratch/cadet/numa, OMP_PROC_BIND=close, --init parallel) and submit
@@ -180,6 +210,16 @@ perf stat -e cycles,instructions,cache-references,cache-misses,LLC-load-misses \
   const fixedBatch = await session.run('sbatch numa_stencil.sbatch')
   assert.equal(fixedBatch.exitCode, 0)
   await session.flushJobs()
+
+  // Negative control 3: Checkpoint 4 stays pending until the learner inspects /scratch/cadet/numa/roofline_report.txt after the batch run
+  assert.equal((await session.evaluateMission())!.checkpoints[3]?.passed, false)
+  await session.run('ls -l /scratch/cadet/numa/roofline_report.txt')
+  assert.equal((await session.evaluateMission())!.checkpoints[3]?.passed, false)
+
+  const inspectReport = await session.run('cat /scratch/cadet/numa/roofline_report.txt')
+  assert.equal(inspectReport.exitCode, 0)
+  assert.match(inspectReport.stdout, /bottleneck="2-socket DRAM"/)
+  assert.match(inspectReport.stdout, /\[PASS\]/)
 
   const finalEval = (await session.evaluateMission())!
   assert.equal(finalEval.completed, true, finalEval.summary)

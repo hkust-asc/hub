@@ -34,6 +34,7 @@ export function mountKernelArenaPage(
     ? `<div class="cluster-sandbox-bar" data-tone="amber">
         <div class="cluster-sandbox-bar-links">
           <a class="mode-link mission-all-link" data-route="#practice" href="#practice">← All missions</a>
+          ${link('#lesson/cache-tiling', 'Learn · Cache Tiling & SIMD')}
           ${link('#lesson/cache-lines', 'Learn · Cache Lines')}
           ${link('#lesson/numa-first-touch', 'Learn · First-Touch & NUMA')}
           ${link('#weeks/asc27-memory-numa', 'ASC02 brief')}
@@ -44,6 +45,9 @@ export function mountKernelArenaPage(
           <span class="status-pill" data-sandbox-status>Active practice</span>
           ${peerLink}
         </div>
+      </div>
+      <div class="practice-toolbar" data-tone="amber" data-roofline-bridge>
+        <p class="mode-note"><strong>Lab 1 → Lab 2 shift:</strong> ${link('#practice/asc02-numa-roofline', 'Lab 1 (NUMA stencil)')} lifted memory bandwidth <code>B</code> for a low-reuse stencil (<code>I = 0.25</code>); Lab 2 holds <code>B</code> fixed and uses 48 KiB L1d tiling + Wasm SIMD128 to push high-reuse GEMM intensity <code>I</code> past Ridge Point <code>I*</code> (WebGPU WGSL optional).</p>
       </div>
       <div class="mission-complete-banner" data-tone="amber" data-sandbox-complete hidden>
         <p data-sandbox-outcome role="status"></p>
@@ -56,6 +60,7 @@ export function mountKernelArenaPage(
     : `<div class="cluster-sandbox-bar" data-tone="blue">
         <div class="cluster-sandbox-bar-links">
           <a class="mode-link mission-all-link" data-route="#practice" href="#practice">← All missions</a>
+          ${link('#lesson/cache-tiling', 'Learn · Cache Tiling & SIMD')}
           ${link('#lesson/cache-lines', 'Learn · Cache Lines')}
           ${link('#lesson/numa-first-touch', 'Learn · First-Touch & NUMA')}
           ${link('#practice/sandbox', 'Cluster Sandbox')}

@@ -169,6 +169,7 @@ export interface StageStepNarrative {
   readonly panel?: StageCodePanel
   readonly changes: readonly StageStepDelta[]
   readonly hud: readonly StageHudChip[]
+  readonly variantLabels?: Readonly<Record<string, string>>
 }
 
 export interface SchematicStageFrame<

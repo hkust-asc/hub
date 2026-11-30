@@ -10,6 +10,20 @@
   },
   "workshops": [
     {
+      "id": "asc27-memory-numa",
+      "weekId": "asc27-memory-numa",
+      "date": "2026-12-02",
+      "title": "ASC02: Memory Wall, NUMA & Roofline",
+      "source": "HKUST ASC",
+      "use": "Revisit dual-socket First-Touch page placement, numactl and perf stat telemetry, L1d cache blocking, and the Stage 1 Roofline model.",
+      "topics": ["NUMA", "Roofline", "OpenMP", "cache locality", "AI-assisted development"],
+      "links": [
+        { "label": "Stage 1 NUMA & Roofline labs", "href": "https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html#numa", "format": "summary" },
+        { "label": "Stage 1 slides (PDF)", "href": "https://github.com/hkust-asc/asc27-curriculum/blob/main/slides/pdf/01-stage1-foundations.pdf", "format": "slides" },
+        { "label": "Curriculum site", "href": "https://hkust-asc.github.io/asc27-curriculum/" }
+      ]
+    },
+    {
       "id": "asc27-first-principles",
       "weekId": "asc27-first-principles",
       "date": "2026-11-25",

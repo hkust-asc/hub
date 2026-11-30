@@ -124,6 +124,20 @@ export const codex: Readonly<Record<string, CodexCard>> = {
     lookup: 'Compare lscpu, numactl --hardware, and numactl --cpunodebind=0 --membind=1 perf stat -e LLC-load-misses ./stencil 4096.',
     review: 'Verify both array initialization and compute loops share the same parallel schedule and check OMP_PROC_BIND / --cpus-per-task.',
   },
+  'cpu-sockets': {
+    title: 'CPU sockets',
+    definition: 'Multi-socket servers divide cores, L3 caches, and integrated 8-channel DDR5 controllers across physical CPU packages linked by UPI or Infinity Fabric.',
+    takeaway: 'Using all 64 cores across two 32-core Xeon Gold 6448Y sockets requires matching Slurm core allocations, OpenMP thread pinning, and NUMA page placement.',
+    lookup: 'Compare lscpu (Socket(s), Core(s) per socket, NUMA node0/1 CPU(s)) and numactl --hardware on an allocated compute node.',
+    review: 'Verify --cpus-per-task matches OMP_NUM_THREADS and check OMP_PROC_BIND=close OMP_PLACES=cores before scaling across sockets.',
+  },
+  'host-memory': {
+    title: 'Host DDR5 memory',
+    definition: 'System DRAM attached to CPU socket memory controllers (512 GB = 2 × 256 GB on HPC4 A30 GPU nodes; 256 GiB = 2 × 128 GiB on sandbox cpu01), physically separate from GPU HBM2.',
+    takeaway: 'Node RAM splits across per-socket NUMA banks (~190 GB/s each), and free host DDR5 never prevents a GPU HBM2 out-of-memory error.',
+    lookup: 'Compare free -h, numactl --hardware, and nvidia-smi on a scheduled compute node.',
+    review: 'Check whether arrays fit per-core 48 KiB L1d, 120 MiB L3, one socket’s DDR5 bank, or GPU HBM2, and ensure multi-socket buffers use parallel First-Touch.',
+  },
 }
 
 export function conceptForAward(key: string): string {

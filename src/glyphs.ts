@@ -212,6 +212,15 @@ const glyphRenderers: Record<string, () => string> = {
     '<path d="M28 14 H35 V24" fill="none" stroke="#427e6e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
     '<rect x="31" y="24" width="11" height="12" fill="#dae4f7" stroke="#466199" stroke-width="1.3"/>',
 
+  'cache-tiling': () =>
+    '<rect x="6" y="9" width="17" height="17" fill="#cce6dd" stroke="#427e6e" stroke-width="1.3"/>' +
+    '<path d="M11.6 9 V26 M17.3 9 V26 M6 14.6 H23 M6 20.3 H23" stroke="#427e6e" stroke-width="0.85"/>' +
+    '<path d="M23 17.5 H29" fill="none" stroke="#427e6e" stroke-width="1.9" stroke-linecap="round"/>' +
+    '<rect x="29" y="10" width="13" height="15" fill="#dae4f7" stroke="#466199" stroke-width="1.3"/>' +
+    '<path d="M32 14 H39 M32 17.5 H39 M32 21 H39" stroke="#466199" stroke-width="1.3" stroke-linecap="round"/>' +
+    '<path d="M8 38 L21 29 H40" fill="none" stroke="#b07b43" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<circle cx="21" cy="29" r="2.1" fill="#427e6e"/>',
+
   planned: () =>
     '<rect x="11" y="11" width="26" height="26" fill="#f5f8fa" stroke="#aab7c2" stroke-width="1.3" stroke-dasharray="3 3"/>' +
     '<path d="M18 24 H30 M24 18 V30" stroke="#95a4b1" stroke-width="1.5" stroke-linecap="round"/>',

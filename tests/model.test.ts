@@ -12,6 +12,7 @@ import {
 import { createIsoProjector } from '../src/iso.ts'
 import { initialState, transferPath, updateState } from '../src/model.ts'
 import { evaluateCacheFrame, cacheStageSpec, cacheSteps } from '../src/cache-lines/story.ts'
+import { evaluateTilingFrame, tilingStageSpec, tilingSteps } from '../src/cache-tiling/story.ts'
 import { evaluateJobStep, jobStageSpec, jobSteps } from '../src/first-job/story.ts'
 import { evaluateGpuStep, gpuSteps } from '../src/host-to-gpu/story.ts'
 import { evaluateFsStep, fsStageSpec, fsSteps } from '../src/linux-fs/story.ts'
@@ -110,6 +111,9 @@ test('every schematic and 2.5D stage spec has non-overlapping bounds and valid w
 
   const numaIssues = validateStageSpec(numaStageSpec, numaSteps.length, ['serial', 'parallel'])
   assert.deepEqual(numaIssues, [], `Layout issues in numa-first-touch: ${numaIssues.join('; ')}`)
+
+  const tilingIssues = validateStageSpec(tilingStageSpec, tilingSteps.length, ['unblocked', 'tiled'])
+  assert.deepEqual(tilingIssues, [], `Layout issues in cache-tiling: ${tilingIssues.join('; ')}`)
 })
 
 test('numa-first-touch scenario contrasts serial Core 0 page trap and UPI stalls against parallel first-touch + close', () => {
@@ -141,6 +145,18 @@ test('numa-first-touch scenario contrasts serial Core 0 page trap and UPI stalls
   assert.deepEqual(remoteProbe.wires['upi-1-to-0'].toOverride, { id: 'cores0', port: 's' })
   assert.equal(localProbe.wires['local-0'].visible, true)
   assert.equal(localProbe.wires['upi-1-to-0'].visible, false)
+  assert.deepEqual(remoteProbe.variantLabels, {
+    serial: 'Remote (-N 0 -m 1)',
+    parallel: 'Local 1S (-N 0 -m 0)',
+  })
+
+  // Step 4: default serial mode explicitly headlines interleave=all (76% roof, 50% UPI) vs Parallel + close
+  const interleaveStep = evaluateNumaFrame(3, 1, 'serial', false)
+  const pinnedStep = evaluateNumaFrame(3, 1, 'parallel', false)
+  assert.match(interleaveStep.title, /interleave=all/)
+  assert.equal(interleaveStep.wires['upi-0-to-1'].visible, true)
+  assert.match(pinnedStep.title, /Parallel first-touch/)
+  assert.equal(pinnedStep.wires['upi-0-to-1'].visible, false)
 
   // Every wire segment across wide and compact modes stays strictly orthogonal (zero diagonals or card-crossing drops)
   for (const mode of ['wide', 'compact'] as const) {
@@ -156,6 +172,47 @@ test('numa-first-touch scenario contrasts serial Core 0 page trap and UPI stalls
             a.x === b.x || a.y === b.y,
             `Expected orthogonal segment for ${wire.id} [${mode}/step ${step}]: (${a.x},${a.y}) -> (${b.x},${b.y})`,
           )
+        }
+      }
+    }
+  }
+})
+
+test('cache-tiling scenario contrasts unblocked ikj and B=128 L1d spills against 24 KiB Tile B=32 + SIMD128', () => {
+  assert.deepEqual(parseRoute('#lesson/cache-tiling'), { view: 'lesson', lesson: 'cache-tiling' })
+  assert.deepEqual(parseRoute('#lesson/cache-tiling/5'), { view: 'lesson', lesson: 'cache-tiling', step: 5 })
+
+  const unblockedStep1 = evaluateTilingFrame(0, 1, 'unblocked', false)
+  const tiledStep1 = evaluateTilingFrame(0, 1, 'tiled', false)
+  assert.equal(unblockedStep1.wires['l1d-spill'].visible, true)
+  assert.equal(unblockedStep1.wires['l1d-spill'].faultMark, true)
+  assert.equal(tiledStep1.wires['l1d-spill'].visible, false)
+  assert.equal(tiledStep1.wires['l1d-to-simd'].active, true)
+
+  const spillB128 = evaluateTilingFrame(2, 1, 'unblocked', true)
+  const fitB32 = evaluateTilingFrame(2, 1, 'tiled', true)
+  assert.equal(spillB128.wires['l1d-spill'].visible, true)
+  assert.equal(fitB32.wires['l1d-spill'].visible, false)
+  assert.deepEqual(spillB128.variantLabels, {
+    unblocked: 'Spill B = 128 (384 KiB)',
+    tiled: 'Fit B = 32 (24 KiB)',
+  })
+
+  for (const mode of ['wide', 'compact'] as const) {
+    const boxes = resolveEntityWorldBoxes(tilingStageSpec.entities, mode)
+    for (let step = 0; step < tilingSteps.length; step++) {
+      for (const variant of ['unblocked', 'tiled'] as const) {
+        const frame = evaluateTilingFrame(step, 1, variant, mode === 'compact')
+        for (const wire of tilingStageSpec.wires) {
+          const route = resolveWireRoute(wire, boxes, mode, frame.wires[wire.id])
+          for (let i = 0; i < route.points.length - 1; i++) {
+            const a = route.points[i]!
+            const b = route.points[i + 1]!
+            assert.ok(
+              a.x === b.x || a.y === b.y,
+              `Expected orthogonal segment for ${wire.id} [${mode}/${variant}/step ${step}]: (${a.x},${a.y}) -> (${b.x},${b.y})`,
+            )
+          }
         }
       }
     }

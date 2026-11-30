@@ -116,10 +116,10 @@ export const topics: Record<TopicId, Topic> = {
   memory: {
     name: 'Host memory',
     eyebrow: '03 / System RAM',
-    subtitle: '512 GB DDR5 per node',
-    description: 'Host RAM stores the data used by CPU processes. In this example, an input buffer begins here before an explicit copy transfers it into GPU memory.',
+    subtitle: '512 GB DDR5 per A30 node',
+    description: 'Host RAM stores the data used by CPU processes across two socket-attached DDR5 banks (512 GB = 2 × 256 GB on published HPC4 A30 nodes; 256 GiB = 2 × 128 GiB on the sandbox cpu01 slice). In this example, an input buffer begins here before an explicit copy transfers it into GPU memory.',
     takeaway: 'Host RAM and GPU memory are different pools. Free host RAM does not prevent a GPU out-of-memory error.',
-    properties: [['Node total', '512 GB DDR5'], ['Shared by', 'CPU processes'], ['GPU memory', 'Separate allocation']],
+    properties: [['A30 node total', '512 GB DDR5 (2 × 256 GB)'], ['Sandbox cpu01', '256 GiB DDR5 (2 × 128 GiB)'], ['GPU memory', 'Separate allocation']],
     related: ['numa', 'gpu', 'pcie'],
     icon: 'memory-stick',
     color: 'memory',

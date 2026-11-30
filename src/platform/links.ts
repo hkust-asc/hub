@@ -32,6 +32,7 @@ const lessonReferences: Partial<Record<LessonId, string[]>> = {
   'ssh-tmux': ['signals'],
   'cache-lines': ['cache-locality', 'host-memory', 'cpu-sockets'],
   'numa-first-touch': ['numa-locality', 'cache-locality', 'cpu-sockets', 'host-memory'],
+  'cache-tiling': ['cache-locality', 'cpu-sockets', 'host-memory'],
 }
 
 export function conceptsForLesson(id: LessonId) {
@@ -58,6 +59,11 @@ const sandboxLessonLinks: Partial<Record<LessonId, readonly { route: string; lab
     { route: '#practice/asc02-numa-roofline', label: 'Practice · ASC02 NUMA & Roofline' },
     { route: '#practice/kernel-roofline', label: 'Practice · GEMM Roofline Lab' },
     { route: '#practice/sandbox', label: 'Cluster Sandbox' },
+  ],
+  'cache-tiling': [
+    { route: '#practice/kernel-roofline', label: 'Practice · GEMM Roofline Lab' },
+    { route: '#practice/kernels', label: 'Kernel Arena' },
+    { route: '#practice/asc02-numa-roofline', label: 'Practice · ASC02 NUMA & Roofline' },
   ],
 }
 
@@ -225,6 +231,65 @@ export function lessonContinuation(
         label: `Next: ${nextScenario.shortTitle}`,
         kind: 'lesson',
       })
+    }
+  } else if (id === 'cache-tiling') {
+    const kernelDone = options.completedMissions?.has(KERNEL_ROOFLINE_MISSION_ID) ?? false
+    const asc02Done = options.completedMissions?.has(ASC02_NUMA_MISSION_ID) ?? false
+    kicker = 'Up next · L1d tiling & SIMD128 Roofline lab'
+    if (!kernelDone) {
+      primary = {
+        route: '#practice/kernel-roofline',
+        label: 'Practice · GEMM Roofline Lab',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
+          route: '#practice/kernels',
+          label: 'Kernel Arena',
+          kind: 'practice',
+        },
+        {
+          route: '#practice/asc02-numa-roofline',
+          label: 'Practice · ASC02 NUMA & Roofline',
+          kind: 'practice',
+        },
+      )
+    } else if (!asc02Done) {
+      primary = {
+        route: '#practice/asc02-numa-roofline',
+        label: 'Practice · ASC02 NUMA & Roofline',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
+          route: '#practice/kernel-roofline',
+          label: 'Practice · GEMM Roofline Lab',
+          kind: 'practice',
+        },
+        {
+          route: '#practice/kernels',
+          label: 'Open Kernel Arena',
+          kind: 'practice',
+        },
+      )
+    } else {
+      primary = {
+        route: '#practice/kernels',
+        label: 'Open Kernel Arena',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
+          route: '#practice/kernel-roofline',
+          label: 'Practice · GEMM Roofline Lab',
+          kind: 'practice',
+        },
+        {
+          route: '#practice/asc02-numa-roofline',
+          label: 'Practice · ASC02 NUMA & Roofline',
+          kind: 'practice',
+        },
+      )
     }
   } else if (nextScenario) {
     kicker = 'Up next · Guided walkthrough'

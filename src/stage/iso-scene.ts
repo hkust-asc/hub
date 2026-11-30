@@ -218,6 +218,7 @@ export function createIsoStageScene<VariantId extends string = string>(
           panel: frame.panel,
           changes: frame.changes,
           hud: frame.hud,
+          variantLabels: frame.variantLabels,
         },
         animatingLayout,
         hasCameraZoom: Boolean(frame.viewBox),

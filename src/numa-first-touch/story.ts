@@ -39,7 +39,7 @@ const partDetails: Record<NumaEntity, StagePartInfo> = {
   sock0: {
     name: 'CPU Socket 0 · NUMA node 0',
     role: '32 Xeon Gold 6448Y cores + local 8-channel DDR5 controller',
-    detail: 'Owns logical CPUs 0–31, a 60 MiB shared L3 cache, and 128 GiB of directly attached DDR5 (~190 GB/s sustained STREAM Triad).',
+    detail: 'Owns logical CPUs 0–31, a 60 MiB shared L3 cache, and half of host DDR5 (~190 GB/s STREAM Triad: 128 GiB on sandbox cpu01, 256 GB on 512 GB HPC4 A30 nodes).',
   },
   cores0: {
     name: 'Socket 0 worker cores (CPUs 0–31)',
@@ -54,7 +54,7 @@ const partDetails: Record<NumaEntity, StagePartInfo> = {
   sock1: {
     name: 'CPU Socket 1 · NUMA node 1',
     role: '32 Xeon Gold 6448Y cores + second 8-channel DDR5 controller',
-    detail: 'Owns logical CPUs 32–63, its own 60 MiB L3, and the other 128 GiB DDR5 (~190 GB/s). Reaching Node 0 RAM costs NUMA distance 21 over UPI.',
+    detail: 'Owns logical CPUs 32–63, its own 60 MiB L3, and the second 8-channel DDR5 bank (~190 GB/s: 128 GiB on cpu01, 256 GB on HPC4 A30 nodes). Reaching Node 0 RAM costs NUMA distance 21 over UPI.',
   },
   cores1: {
     name: 'Socket 1 worker cores (CPUs 32–63)',
@@ -74,7 +74,7 @@ const partDetails: Record<NumaEntity, StagePartInfo> = {
   'roof-meter': {
     name: 'Stage 1 Roofline ceiling (R ≤ min(P_peak, B · I))',
     role: 'Effective DRAM bandwidth & stencil GFLOP/s',
-    detail: 'At N = 4096 (268 MiB > 120 MiB L3), the 5-point stencil sits at I = 0.25 FLOP/B (well below Ridge Ib = 8.26). Doubling active DRAM roofs doubles GFLOP/s.',
+    detail: 'At N = 4096 (two 4096² FP64 grids u, u_next ≈ 268 MB > 120 MiB L3), the 5-point stencil sits at I = 0.25 FLOP/B (well below Ridge Point I* = 8.26). Doubling active DRAM roofs doubles GFLOP/s.',
   },
 }
 
@@ -302,40 +302,40 @@ export function evaluateNumaFrame(
 
   if (stepIndex === 0) {
     return {
-      eyebrow: 'Step 01 · Linux lazy page allocation',
+      eyebrow: 'Step 01 · Linux lazy page allocation & fork-join',
       title: isParallel
-        ? 'Parallel initialization faults half of the grid onto each socket'
+        ? 'Parallel initialization faults half of both grids onto each socket'
         : 'Serial initialization on Core 0 traps 100% of pages on Socket 0',
       body: isParallel
-        ? 'malloc() only reserves virtual addresses. Running initialization inside #pragma omp parallel for with OMP_PROC_BIND=close lets Threads 0–31 fault lower rows into Node 0 DDR5 and Threads 32–63 fault upper rows into Node 1 DDR5.'
-        : 'malloc(268 MB) assigns zero physical DRAM until each page is written. When main() initializes u[] in a plain C loop on Core 0 before OpenMP starts, Linux faults every single page onto Socket 0’s NUMA node 0.',
+        ? 'In OpenMP’s fork-join model, main() runs on Core 0 until #pragma omp parallel spawns worker threads. Allocating two 4096² FP64 grids (u and u_next ≈ 268 MB / 256 MiB) and initializing them inside #pragma omp parallel for with OMP_PROC_BIND=close faults lower rows onto Node 0 DDR5 and upper rows onto Node 1 DDR5.'
+        : 'In OpenMP’s fork-join model, main() runs serially on Core 0 until #pragma omp parallel spawns workers. Two 4096² FP64 grids (u and u_next ≈ 268 MB / 256 MiB > 120 MiB L3) get zero physical RAM at malloc()—so initializing them in a plain C loop on Core 0 faults 100% of pages onto Node 0 DDR5.',
       panel: {
-        label: isParallel ? 'Parallel first-touch init (C + OpenMP)' : 'Serial init trap on Core 0',
+        label: isParallel ? 'Parallel first-touch init (C + OpenMP)' : 'Serial init trap on Core 0 (before OpenMP fork)',
         command: isParallel
-          ? '#pragma omp parallel for schedule(static) /* each socket faults 50% */'
-          : 'double *u = malloc(bytes); for (size_t i = 0; i < N*N; i++) u[i] = 1.0;',
+          ? '#pragma omp parallel for schedule(static) /* u & u_next fault 50/50 */'
+          : 'double *u = malloc(N*N*8), *u_next = malloc(N*N*8); /* Core 0 touches all ~268 MB */',
         lines: [
           {
             text: isParallel
-              ? 'Node 0 DDR5: 134 MiB (rows 0..2047) · Node 1 DDR5: 134 MiB (rows 2048..4095)'
-              : 'Node 0 DDR5: 268 MiB (100% of pages) · Node 1 DDR5: 0 MiB (unused!)',
+              ? 'Node 0 DDR5: ~134 MB (rows 0..2047) · Node 1 DDR5: ~134 MB (rows 2048..4095)'
+              : 'Node 0 DDR5: ~268 MB (100% of u, u_next) · Node 1 DDR5: 0 MB (unused!)',
             tone: isParallel ? 'green' : 'amber',
           },
         ],
       },
       changes: isParallel
         ? [
-            { kind: 'add', text: 'Threads 0–31 faulted 134 MiB onto local Node 0 DDR5' },
-            { kind: 'add', text: 'Threads 32–63 faulted 134 MiB onto local Node 1 DDR5' },
+            { kind: 'add', text: 'Threads 0–31 faulted half of u & u_next (~134 MB) onto local Node 0 DDR5' },
+            { kind: 'add', text: 'Threads 32–63 faulted half of u & u_next (~134 MB) onto local Node 1 DDR5' },
           ]
         : [
-            { kind: 'add', text: 'Core 0 wrote every page first → 268 MiB mapped to Node 0 DDR5' },
-            { kind: 'change', text: 'Socket 1’s 8-channel DDR5 bank holds 0% of the stencil arrays' },
+            { kind: 'add', text: 'Core 0 wrote every page before OpenMP forked → ~268 MB mapped to Node 0 DDR5' },
+            { kind: 'change', text: 'Socket 1’s 8-channel DDR5 bank holds 0% of u and u_next' },
           ],
       hud: [
         { label: 'Init policy', value: isParallel ? 'Parallel (#pragma omp)' : 'Serial (Core 0 only)', tone: isParallel ? 'good' : 'warn' },
-        { label: 'Node 0 pages', value: isParallel ? '50% (134 MiB)' : '100% (268 MiB)', tone: isParallel ? 'good' : 'warn' },
-        { label: 'Node 1 pages', value: isParallel ? '50% (134 MiB)' : '0% (empty)', tone: isParallel ? 'good' : 'bad' },
+        { label: 'Node 0 pages', value: isParallel ? '50% (~134 MB)' : '100% (~268 MB)', tone: isParallel ? 'good' : 'warn' },
+        { label: 'Node 1 pages', value: isParallel ? '50% (~134 MB)' : '0% (empty)', tone: isParallel ? 'good' : 'bad' },
       ],
       entities: {
         sock0: { tone: isParallel ? 'green' : 'amber', emphasis: true, led: 'active', subtitle: 'Node 0 · dist 10' },
@@ -353,7 +353,7 @@ export function evaluateNumaFrame(
           emphasis: true,
           badge: isParallel ? '50%' : '100%',
           rows: [
-            { kind: 'kv', key: 'Faulted', value: isParallel ? '134 MiB' : '268 MiB', tone: isParallel ? 'green' : 'amber', highlight: true },
+            { kind: 'kv', key: 'Faulted', value: isParallel ? '~134 MB' : '~268 MB', tone: isParallel ? 'green' : 'amber', highlight: true },
             { kind: 'meter', value: isParallel ? 0.5 : 1.0, tone: isParallel ? 'green' : 'amber' },
           ],
         },
@@ -373,7 +373,7 @@ export function evaluateNumaFrame(
           dashed: !isParallel,
           badge: isParallel ? '50%' : '0%',
           rows: [
-            { kind: 'kv', key: 'Faulted', value: isParallel ? '134 MiB' : '0 MiB', tone: isParallel ? 'green' : 'muted', highlight: isParallel },
+            { kind: 'kv', key: 'Faulted', value: isParallel ? '~134 MB' : '0 MB', tone: isParallel ? 'green' : 'muted', highlight: isParallel },
             { kind: 'meter', value: isParallel ? 0.5 : 0.02, tone: isParallel ? 'green' : 'slate' },
           ],
         },
@@ -536,39 +536,43 @@ export function evaluateNumaFrame(
     const isLocalBind = isParallel
     return {
       eyebrow: 'Step 03 · Isolating socket distance with numactl',
+      variantLabels: {
+        serial: 'Remote (-N 0 -m 1)',
+        parallel: 'Local 1S (-N 0 -m 0)',
+      },
       title: isLocalBind
-        ? 'numactl --membind=0 proves 1-socket local DDR5 reaches 186 GB/s'
-        : 'numactl --membind=1 exposes the 86 GB/s cross-socket UPI ceiling',
+        ? 'numactl -N 0 -m 0 hits the 1-socket local DDR5 cap (186 GB/s, 50% of node)'
+        : 'numactl -N 0 -m 1 exposes the 86 GB/s cross-socket remote UPI ceiling',
       body: isLocalBind
-        ? 'Binding both CPUs and memory to Node 0 (--cpunodebind=0 --membind=0) saturates one 8-channel DDR5 controller cleanly at 186 GB/s—2.1× faster than remote Node 1 reads, and still half of a full 2-socket node.'
-        : 'Before editing C source, verify hardware locality directly with numactl + perf stat: pinning CPUs to Node 0 while forcing DRAM onto Node 1 (--cpunodebind=0 --membind=1) routes 100% of LLC misses over UPI and caps throughput at 86 GB/s.',
+        ? 'Binding both CPUs and memory to Node 0 (-N 0 -m 0) saturates one 8-channel DDR5 controller cleanly at 186 GB/s—2.1× faster than remote UPI reads (-m 1), yet capped at half of a 2-socket node because Socket 1 stays idle.'
+        : 'Before editing C source, isolate hardware locality with numactl + perf stat: binding CPUs to Node 0 while forcing DRAM onto Node 1 (-N 0 -m 1) sends 100% of LLC misses across UPI (distance 21) and caps throughput at 86 GB/s. Toggle Local 1S (-N 0 -m 0) to compare.',
       panel: {
-        label: isLocalBind ? 'Single-socket local baseline (dist 10)' : 'Forced cross-socket remote hop (dist 21)',
+        label: isLocalBind ? '1-socket local cap (-N 0 -m 0, dist 10)' : 'Forced cross-socket remote UPI (-N 0 -m 1, dist 21)',
         command: isLocalBind
           ? 'numactl --cpunodebind=0 --membind=0 perf stat -e LLC-load-misses ./stencil 4096'
           : 'numactl --cpunodebind=0 --membind=1 perf stat -e LLC-load-misses ./stencil 4096',
         lines: [
           {
             text: isLocalBind
-              ? 'bandwidth_gbps=185.7 · gflops=46.43 · bottleneck="1-socket DRAM"'
-              : 'bandwidth_gbps=86.0 · gflops=21.50 · bottleneck="remote NUMA hop"',
+              ? 'bandwidth_gbps=185.7 · gflops=46.43 · bottleneck="1-socket DRAM" (50% of 2S roof)'
+              : 'bandwidth_gbps=86.0 · gflops=21.50 · bottleneck="remote NUMA hop" (100% UPI)',
             tone: isLocalBind ? 'amber' : 'coral',
           },
         ],
       },
       changes: isLocalBind
         ? [
-            { kind: 'change', text: 'membind=0 keeps all 32 Socket 0 threads on local Node 0 DDR5 (186 GB/s)' },
-            { kind: 'change', text: 'Socket 1 stays idle → capped at 50% of dual-socket bandwidth' },
+            { kind: 'change', text: '-N 0 -m 0 keeps all 32 Socket 0 threads on local Node 0 DDR5 (186 GB/s)' },
+            { kind: 'change', text: 'Socket 1 stays masked off → capped at the 1-socket local ceiling (50% of node)' },
           ]
         : [
-            { kind: 'add', text: 'membind=1 forces all pages onto Node 1 while CPUs stay on Node 0' },
+            { kind: 'add', text: '-N 0 -m 1 forces all pages onto Node 1 while CPUs run on Node 0' },
             { kind: 'change', text: 'Every LLC miss crosses UPI (distance 21), cutting bandwidth to 86 GB/s' },
           ],
       hud: [
-        { label: 'numactl policy', value: isLocalBind ? '-N 0 -m 0 (local)' : '-N 0 -m 1 (remote)', tone: isLocalBind ? 'warn' : 'bad' },
+        { label: 'numactl probe', value: isLocalBind ? '-N 0 -m 0 (1S local)' : '-N 0 -m 1 (remote UPI)', tone: isLocalBind ? 'warn' : 'bad' },
         { label: 'NUMA distance', value: isLocalBind ? '10 (~82 ns)' : '21 (~145 ns)', tone: isLocalBind ? 'good' : 'bad' },
-        { label: 'Measured BW', value: isLocalBind ? '185.7 GB/s (1S)' : '86.0 GB/s (UPI)', tone: isLocalBind ? 'warn' : 'bad' },
+        { label: 'Measured BW', value: isLocalBind ? '185.7 GB/s (1S cap)' : '86.0 GB/s (UPI cap)', tone: isLocalBind ? 'warn' : 'bad' },
       ],
       entities: {
         sock0: { tone: isLocalBind ? 'amber' : 'coral', emphasis: true, led: 'active', subtitle: 'cpunodebind=0' },
@@ -641,28 +645,34 @@ export function evaluateNumaFrame(
           : [{ id: 'p-m1', wire: 'upi-1-to-0', badge: '86 GB/s UPI', tone: 'coral', progress: prog }]
         : [],
       pins: isLocalBind
-        ? [{ id: 'pin-1s', target: 'roof-meter', label: '1-socket roof (190 GB/s)', tone: 'amber', align: 'top-right' }]
-        : [{ id: 'pin-rem', target: 'roof-meter', label: 'Forced remote DRAM', tone: 'coral', align: 'top-right' }],
+        ? [{ id: 'pin-1s', target: 'roof-meter', label: '1S local cap (-N 0 -m 0)', tone: 'amber', align: 'top-right' }]
+        : [{ id: 'pin-rem', target: 'roof-meter', label: 'Remote UPI (-N 0 -m 1)', tone: 'coral', align: 'top-right' }],
     }
   }
 
   if (stepIndex === 3) {
     return {
-      eyebrow: 'Step 04 · Matching page placement to thread pinning',
-      title: 'Parallel first-touch + OMP_PROC_BIND=close locks threads to home pages',
+      eyebrow: 'Step 04 · Interleave workaround vs. parallel First-Touch',
+      variantLabels: {
+        serial: 'Interleave (50% UPI)',
+        parallel: 'Parallel + close',
+      },
+      title: isParallel
+        ? 'Parallel first-touch + OMP_PROC_BIND=close locks threads to home pages (98% roof)'
+        : 'numactl --interleave=all reaches 76% of the roof, leaving 50% of reads on UPI',
       body: isParallel
-        ? 'Two rules unlock both sockets: (1) parallelize array initialization with the exact same static schedule as the compute loop, and (2) set OMP_PROC_BIND=close OMP_PLACES=cores so Linux never migrates threads away from the pages they faulted.'
-        : 'Even with parallel first-touch, leaving OMP_PROC_BIND unset lets the OS scheduler drift threads across sockets (~305 GB/s), while numactl --interleave=all spreads pages 50/50 but still sends half of reads over UPI (~282 GB/s). Switch to Parallel + close to lock locality.',
+        ? 'Two rules unlock both sockets cleanly: (1) parallelize array initialization with the exact same static schedule as the compute loop, and (2) set OMP_PROC_BIND=close OMP_PLACES=cores so Linux never migrates threads away from the pages they faulted.'
+        : 'Wrapping serial code in numactl --interleave=all spreads 4 KB pages 50/50 across both DDR5 controllers (281.6 GB/s, 76% of the 372 GB/s roof), yet half of every socket’s reads still cross UPI (~81 GB/s lost). Toggle Parallel + close above to lock 100% local reads.',
       panel: {
-        label: isParallel ? 'Production dual-socket fix (First-Touch + Pinning)' : 'Partial workarounds (interleave / unpinned drift)',
+        label: isParallel ? 'Production dual-socket fix (First-Touch + Pinning)' : 'CLI workaround: numactl --interleave=all (76% roof, 50% UPI)',
         command: isParallel
           ? 'OMP_NUM_THREADS=64 OMP_PROC_BIND=close OMP_PLACES=cores ./stencil --n 4096 --init parallel'
           : 'OMP_NUM_THREADS=64 numactl --interleave=all ./stencil --n 4096 --init serial',
         lines: [
           {
             text: isParallel
-              ? '100% local reads on both sockets · 363.2 GB/s (2.59× over serial init)'
-              : 'interleave=all: ~282 GB/s (both IMCs active, but 50% reads still cross UPI)',
+              ? '100% local reads on both sockets · 363.2 GB/s (97.6% roof, 2.59× over serial)'
+              : 'interleave=all: 281.6 GB/s (75.7% roof · both IMCs active, 50% remote UPI hops)',
             tone: isParallel ? 'green' : 'amber',
           },
         ],
@@ -673,13 +683,13 @@ export function evaluateNumaFrame(
             { kind: 'add', text: 'OMP_PROC_BIND=close prevents OS thread migration across timesteps' },
           ]
         : [
-            { kind: 'change', text: 'interleave=all wakes Node 1 DDR5 (282 GB/s) without source edits' },
-            { kind: 'change', text: '50% remote UPI reads still leave ~81 GB/s on the table vs. parallel init' },
+            { kind: 'change', text: 'numactl --interleave=all wakes Node 1 DDR5 (281.6 GB/s, 76% roof) without source edits' },
+            { kind: 'change', text: '50% remote UPI reads still leave ~82 GB/s on the table — toggle Parallel + close' },
           ],
       hud: [
-        { label: 'Page layout', value: isParallel ? 'Static tile match' : 'Round-robin 50/50', tone: isParallel ? 'good' : 'warn' },
-        { label: 'OMP_PROC_BIND', value: isParallel ? 'close (pinned)' : 'unset / interleave', tone: isParallel ? 'good' : 'warn' },
-        { label: 'Sustained BW', value: isParallel ? '363.2 GB/s' : '281.6 GB/s', tone: isParallel ? 'good' : 'warn' },
+        { label: 'Placement', value: isParallel ? 'Parallel + close' : '--interleave=all', tone: isParallel ? 'good' : 'warn' },
+        { label: 'UPI traffic', value: isParallel ? '0% (100% local)' : '50% remote hops', tone: isParallel ? 'good' : 'warn' },
+        { label: 'Sustained BW', value: isParallel ? '363.2 GB/s (98%)' : '281.6 GB/s (76%)', tone: isParallel ? 'good' : 'warn' },
       ],
       entities: {
         sock0: { tone: 'green', emphasis: true, led: 'active', subtitle: isParallel ? 'Pinned T0–T31' : 'Interleaved N0' },
@@ -753,7 +763,7 @@ export function evaluateNumaFrame(
         {
           id: 'pin-fix',
           target: isParallel ? 'os-policy' : 'roof-meter',
-          label: isParallel ? 'Zero UPI hops' : '76% of 2-socket roof',
+          label: isParallel ? 'Zero UPI hops (98% roof)' : '76% roof · Toggle Parallel + close ↑',
           tone: isParallel ? 'green' : 'amber',
           align: 'top-right',
         },
@@ -764,9 +774,9 @@ export function evaluateNumaFrame(
   return {
     eyebrow: 'Step 05 · M04 Roofline diagnosis',
     title: 'At I = 0.25 FLOP/B, lifting the DRAM roof 2.6× lifts GFLOP/s 2.6×',
-    body: 'On the Roofline chart (R ≤ min(P_peak, B · I)), a 4096² 5-point stencil performs 6 FLOPs per 24 DRAM bytes (I = 0.25 FLOP/B, 33× left of Ridge Ib = 8.26). SIMD vector lanes cannot help until First-Touch + pinning raises the active memory slope B from 140 GB/s to 363 GB/s.',
+    body: 'With a 3-row window cached in L2/L3, each 5-point update (6 FLOPs) streams 1 new double of u (8 B) plus u_next write + write-allocate (16 B) = 24 DRAM bytes, fixing I = 6 / 24 = 0.25 FLOP/B (33× below Ridge Point I* = 8.26). SIMD lanes stay starved until First-Touch + pinning lifts B from 140 to 363 GB/s.',
     panel: {
-      label: 'Roofline comparison at fixed I = 0.250 FLOP/B (Peak = 3072 GFLOP/s)',
+      label: 'Roofline comparison at fixed I = 0.250 FLOP/B (Peak = 3072 GFLOP/s, I* = 8.26)',
       command: 'export OMP_NUM_THREADS=64 OMP_PROC_BIND=close && stream && ./stencil --n 4096 --init parallel',
       lines: [
         {
@@ -778,11 +788,11 @@ export function evaluateNumaFrame(
       ],
     },
     changes: [
-      { kind: 'change', text: 'Intensity stays I = 0.25 FLOP/B (< Ib = 8.26) → strictly memory-bandwidth bound' },
+      { kind: 'change', text: 'Intensity stays I = 0.25 FLOP/B (< I* = 8.26) → strictly memory-bandwidth bound' },
       { kind: 'add', text: 'Shifting from 1-socket/UPI slope to 2-socket DDR5 roof raises stencil 35.0 → 90.8 GFLOP/s' },
     ],
     hud: [
-      { label: 'Intensity I', value: '0.25 FLOP/B (< 8.26)', tone: 'neutral' },
+      { label: 'Intensity I', value: '0.25 FLOP/B (< I* 8.26)', tone: 'neutral' },
       { label: 'Active roof B', value: isParallel ? '372 GB/s (2-socket)' : '190 GB/s (1-socket)', tone: isParallel ? 'good' : 'warn' },
       { label: 'Stencil speed', value: isParallel ? '90.8 GFLOP/s (2.6×)' : '35.0 GFLOP/s (1.0×)', tone: isParallel ? 'good' : 'warn' },
     ],
@@ -828,8 +838,8 @@ export function evaluateNumaFrame(
           {
             kind: 'code',
             text: compact
-              ? 'Next lever after NUMA: cache blocking ↑ I'
-              : 'Next lever once at 372 GB/s roof: tile in L2/L3 to raise I toward Ib=8.26',
+              ? 'Next lever after NUMA: L1d tiling ↑ I > I*'
+              : 'Next lever once at 372 GB/s roof: block tiles in 48 KiB L1d to push I past I* = 8.26',
             tone: 'blue',
           },
         ],

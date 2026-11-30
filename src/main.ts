@@ -48,6 +48,7 @@ const lessonLoaders: Record<LessonId, () => Promise<{ lesson: StageScenarioOptio
   'module-load': () => import('./module-load/player'),
   'cache-lines': () => import('./cache-lines/player'),
   'numa-first-touch': () => import('./numa-first-touch/player'),
+  'cache-tiling': () => import('./cache-tiling/player'),
 }
 
 const app = document.querySelector<HTMLDivElement>('#app')!

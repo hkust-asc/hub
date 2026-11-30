@@ -81,7 +81,7 @@ export function mountClusterSandboxPage(
           <div class="cluster-sandbox-bar-links">
             <a class="mode-link mission-all-link" data-route="#practice" href="#practice">← All missions</a>
             ${link('#lesson/numa-first-touch', 'Learn · First-Touch & NUMA')}
-            ${link('#lesson/cache-lines', 'Learn · Cache Lines')}
+            ${link('#lesson/cache-tiling', 'Learn · Cache Tiling & SIMD')}
             ${link('#weeks/asc27-memory-numa', 'ASC02 brief')}
             <span class="mission-ref-label">Cards:</span>
             ${ASC02_NUMA_CARDS.map(key => entryLink(conceptForAward(key))).join('')}
@@ -91,11 +91,14 @@ export function mountClusterSandboxPage(
             ${peerLink}
           </div>
         </div>
+        <div class="practice-toolbar" data-tone="slate" data-asc02-preflight>
+          <p class="mode-note">New to <code>srun</code>, <code>sbatch</code>, or <code>/scratch</code>? Start with ${link('#lesson/first-job', 'Learn · Job Walkthrough')} or ${link('#practice/cluster-onboarding', 'Practice · Cluster Onboarding')}.</p>
+        </div>
         <div class="mission-complete-banner" data-tone="amber" data-sandbox-complete hidden>
           <p data-sandbox-outcome role="status"></p>
           <div class="mission-complete-actions">
-            <a class="mode-link is-complete-cta" data-route="#weeks/asc27-memory-numa" href="#weeks/asc27-memory-numa">Back to ASC02 brief →</a>
-            <a class="mode-link" data-route="#practice/sandbox" href="#practice/sandbox">Open Cluster Sandbox →</a>
+            <a class="mode-link is-complete-cta" data-route="#practice/kernel-roofline" href="#practice/kernel-roofline">Next: Lab 2 GEMM Roofline →</a>
+            <a class="mode-link" data-route="#weeks/asc27-memory-numa" href="#weeks/asc27-memory-numa">Back to ASC02 brief</a>
             <a class="mode-link" data-route="#practice" href="#practice">All missions</a>
           </div>
         </div>`

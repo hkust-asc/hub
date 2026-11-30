@@ -20,12 +20,11 @@ export const STARTER_ASC02_NUMA_SCRIPT = `#!/bin/bash
 #SBATCH --time=00:10:00
 #SBATCH --output=/home/cadet/numa/slurm-%j.out
 
-# ASC02 Lab — Dual-Socket First-Touch & Roofline Fix
-# Fix 4 issues below before submitting with "sbatch numa_stencil.sbatch":
-#   1. Request all 64 cores across both sockets (--cpus-per-task=64)
-#   2. Route Slurm stdout to /scratch/cadet/numa/slurm-%j.out
-#   3. Set OMP_NUM_THREADS=64 and pin threads (OMP_PROC_BIND=close, OMP_PLACES=cores)
-#   4. Switch stencil from "--init serial" to "--init parallel" so both sockets fault local pages
+# AI-Drafted Slurm + OpenMP Script — Audit & fix 4 classic LLM HPC bugs:
+#   Bug 1 (Allocation vs. threads): Slurm reserves 1 CPU core while OpenMP spawns 64 threads on that single core.
+#   Bug 2 (Storage policy): Job stdout logs to backed-up /home instead of your staged /scratch/cadet/numa directory.
+#   Bug 3 (Thread drift): OpenMP thread affinity is left blank, letting Linux migrate workers away from local NUMA RAM.
+#   Bug 4 (First-touch trap): Stencil setup runs serially on Core 0, faulting all ~268 MB onto Node 0 DDR5 over UPI.
 
 export OMP_NUM_THREADS=64
 export OMP_PROC_BIND=
@@ -259,14 +258,80 @@ function unwrapExecChain(argv: readonly string[]): string[][] {
   return out
 }
 
+const REPORT_PATH = '/scratch/cadet/numa/roofline_report.txt'
+const REPORT_READERS = new Set([
+  'cat',
+  'head',
+  'tail',
+  'less',
+  'more',
+  'grep',
+  'egrep',
+  'fgrep',
+  'awk',
+  'sed',
+  'wc',
+  'vim',
+  'vi',
+  'nano',
+  'view',
+])
+
+function normalizeSandboxPath(cwd: string, rawArg: string): string {
+  let p = rawArg.trim()
+  if (p === '~') p = '/home/cadet'
+  else if (p.startsWith('~/')) p = `/home/cadet/${p.slice(2)}`
+  else if (p.startsWith('$HOME/')) p = `/home/cadet/${p.slice(6)}`
+  if (!p.startsWith('/')) p = `${cwd}/${p}`
+  const parts: string[] = []
+  for (const seg of p.split('/')) {
+    if (!seg || seg === '.') continue
+    if (seg === '..') parts.pop()
+    else parts.push(seg)
+  }
+  return `/${parts.join('/')}`
+}
+
+function commandReadsReport(commandLine: string, cwd: string): boolean {
+  const isHelp = (arg: string) => arg === '-h' || arg === '--help'
+  const redirectMatch = /<\s*(['"]?)([^\s'";|&>]+)\1/g
+  let m: RegExpExecArray | null
+  while ((m = redirectMatch.exec(commandLine)) !== null) {
+    if (normalizeSandboxPath(cwd, m[2]!) === REPORT_PATH) return true
+  }
+
+  for (const seg of parseInvokedCommands(commandLine)) {
+    const chain = unwrapExecChain(seg)
+    if (chain.some(inner => inner.some(isHelp))) continue
+    const leaf = chain.at(-1)
+    if (!leaf || leaf.length < 2) continue
+    const cmd = leaf[0]!.split('/').at(-1)!
+    if (!REPORT_READERS.has(cmd)) continue
+    let afterDashDash = false
+    for (let i = 1; i < leaf.length; i++) {
+      const tok = leaf[i]!
+      if (!afterDashDash && tok === '--') {
+        afterDashDash = true
+        continue
+      }
+      if (!afterDashDash && tok.startsWith('-')) continue
+      const cleanTok = tok.split('>')[0]!.trim()
+      if (cleanTok && normalizeSandboxPath(cwd, cleanTok) === REPORT_PATH) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 export const asc02NumaRooflineMission: MissionSpec = {
   id: 'asc02-numa-roofline',
   eyebrow: 'ASC02 · Dual-Socket NUMA, First-Touch & Roofline',
   title: 'ASC02 Lab: Dual-Socket NUMA, First-Touch & Roofline',
   summary:
-    'Allocate a 64-core dual-socket Xeon node from your laptop browser, measure cross-socket UPI stalls with numactl and perf stat, and fix First-Touch + OpenMP pinning to hit the 2-socket DDR5 Roofline.',
+    'Allocate a 64-core dual-socket Xeon node from your browser, measure cross-socket UPI stalls with numactl and perf stat, and audit an AI-drafted sbatch script to hit the 2-socket DDR5 Roofline.',
   objective:
-    'Allocate a dual-socket node via srun, inspect NUMA distance with lscpu and numactl --hardware, profile the remote NUMA penalty (--cpunodebind=0 --membind=1) with perf stat, stage /scratch/cadet/numa, and fix ~/numa/numa_stencil.sbatch so sbatch reaches the 2-socket DDR5 Roofline (>330 GB/s).',
+    'Allocate a dual-socket node via srun, inspect NUMA distance with lscpu and numactl --hardware, profile the remote NUMA penalty (--cpunodebind=0 --membind=1) with perf stat, stage /scratch/cadet/numa, fix the 4 LLM bugs in ~/numa/numa_stencil.sbatch, and inspect /scratch/cadet/numa/roofline_report.txt (>330 GB/s).',
   initialCwd: '/home/cadet/numa',
   editableFile: {
     path: '/home/cadet/numa/numa_stencil.sbatch',
@@ -278,8 +343,13 @@ export const asc02NumaRooflineMission: MissionSpec = {
       'ASC02 Dual-Socket NUMA & Roofline Lab',
       '=====================================',
       '',
+      'New to srun, sbatch, or /scratch? Warm up with Learn · Job Walkthrough (#lesson/first-job)',
+      'or Practice · Cluster Onboarding (#practice/cluster-onboarding) using the bar above.',
+      '',
       'Single-socket laptops only expose 1 NUMA domain (node 0).',
-      'Here you can test a real 2-socket, 64-core Xeon compute node (cpu01, 256 GiB DDR5):',
+      'Here you test a 2-socket, 64-core Xeon Gold 6448Y node (cpu01: 256 GiB DDR5 = 2 × 128 GiB',
+      'NUMA banks; published HPC4 A30 GPU nodes populate 512 GB = 2 × 256 GB across the same',
+      'dual 8-channel DDR5 controllers):',
       '',
       'Checklist:',
       '  1. Open a dual-socket shell:  srun -p cpu -c 64 --pty /bin/bash',
@@ -290,8 +360,9 @@ export const asc02NumaRooflineMission: MissionSpec = {
       '     Compare against local Node 0: numactl --cpunodebind=0 --membind=0 ./stencil 4096',
       '     (Watch the Live Roofline SVG in the right-hand Inspector!)',
       '  3. Stage /scratch/cadet/numa (mkdir -p /scratch/cadet/numa), then "exit" back to login01.',
-      '  4. Fix numa_stencil.sbatch (--cpus-per-task=64, /scratch/cadet/numa/slurm-%j.out,',
-      '     OMP_PROC_BIND=close, OMP_PLACES=cores, and --init parallel) and submit with sbatch.',
+      '  4. Audit the AI-drafted numa_stencil.sbatch (fix core count, /scratch log path,',
+      '     OpenMP thread pinning, and parallel First-Touch init), submit with sbatch, and',
+      '     inspect /scratch/cadet/numa/roofline_report.txt to verify >330 GB/s + [PASS].',
       '',
     ].join('\n'),
     '/home/cadet/numa/stencil': { content: STENCIL_WRAPPER, mode: 0o755 },
@@ -306,12 +377,13 @@ export const asc02NumaRooflineMission: MissionSpec = {
     'exit',
     'vim numa_stencil.sbatch',
     'sbatch numa_stencil.sbatch',
+    'cat /scratch/cadet/numa/roofline_report.txt',
   ],
   hints: [
     '`login01` is a 1-socket login node where heavy benchmarks are refused. Start by opening an interactive dual-socket compute allocation: `srun -p cpu -c 64 --pty /bin/bash`, then run `lscpu && numactl --hardware` on `cpu01`.',
     'On `cpu01`, run `perf stat -e cycles,instructions,cache-references,cache-misses,LLC-load-misses numactl --cpunodebind=0 --membind=1 ./stencil 4096` to force Socket 0 threads to read Node 1 DDR5 across UPI (~86 GB/s), then compare with `--membind=0` (~186 GB/s) in the Live Roofline Inspector.',
     'Create the scratch output folder with `mkdir -p /scratch/cadet/numa` (and `exit` the interactive `srun` shell when ready to submit `sbatch`).',
-    'Open `numa_stencil.sbatch` with `vim numa_stencil.sbatch` (or `nano numa_stencil.sbatch`), set `#SBATCH --cpus-per-task=64`, `#SBATCH --output=/scratch/cadet/numa/slurm-%j.out`, `export OMP_PROC_BIND=close`, `export OMP_PLACES=cores`, and change `./stencil --n 4096 --init serial` to `./stencil --n 4096 --init parallel`, then run `sbatch numa_stencil.sbatch`.',
+    'Audit `numa_stencil.sbatch` with `vim numa_stencil.sbatch` (or `nano numa_stencil.sbatch`): set `#SBATCH --cpus-per-task=64`, `#SBATCH --output=/scratch/cadet/numa/slurm-%j.out`, `export OMP_PROC_BIND=close`, `export OMP_PLACES=cores`, and change `--init serial` to `--init parallel`. Submit `sbatch numa_stencil.sbatch`, then run `cat /scratch/cadet/numa/roofline_report.txt` to verify the report.',
   ],
   checkpoints: [
     {
@@ -331,8 +403,8 @@ export const asc02NumaRooflineMission: MissionSpec = {
     },
     {
       id: 'verified-parallel-roofline',
-      label: 'Unlock 2-socket DDR5 Roofline (>330 GB/s) via sbatch',
-      detail: 'Fix `numa_stencil.sbatch` (`-c 64`, `/scratch/cadet/numa`, `OMP_PROC_BIND=close`, `--init parallel`) and submit `sbatch` to write `/scratch/cadet/numa/roofline_report.txt`.',
+      label: 'Audit AI sbatch script, hit >330 GB/s, & inspect roofline_report.txt',
+      detail: 'Fix the 4 LLM bugs in `numa_stencil.sbatch`, submit `sbatch`, and inspect `/scratch/cadet/numa/roofline_report.txt` (e.g. `cat`) to verify 2-socket DRAM bandwidth and `[PASS]`.',
     },
   ],
   async evaluate(state) {
@@ -421,11 +493,39 @@ export const asc02NumaRooflineMission: MissionSpec = {
           r.achievedBandwidthGBps >= 330,
       )
 
+    const batchJobs = state.jobs.filter(
+      j => j.stdoutPath !== '(srun)' && j.stdoutPath !== '(interactive pty)',
+    )
+    const sbatchCmdIndices: number[] = []
+    state.commands.forEach((rec, idx) => {
+      if (rec.exitCode !== 0) return
+      const submitted = parseInvokedCommands(rec.command).some(
+        seg => seg[0] === 'sbatch' && !seg.some(isHelp),
+      )
+      if (submitted) sbatchCmdIndices.push(idx)
+    })
+    const batchOrdinal =
+      matchingBatchJob !== undefined
+        ? batchJobs.findIndex(j => j.id === matchingBatchJob.id)
+        : -1
+    const matchingSbatchCmdIdx =
+      batchOrdinal >= 0 ? (sbatchCmdIndices[batchOrdinal] ?? -1) : -1
+
+    const inspectedReportAfterBatch =
+      matchingBatchJob !== undefined &&
+      state.commands.some(
+        (rec, idx) =>
+          idx > matchingSbatchCmdIdx &&
+          rec.exitCode === 0 &&
+          commandReadsReport(rec.command, rec.cwd),
+      )
+
     const verifiedParallelRoofline =
       Boolean(matchingBatchJob) &&
       matchingParallelStencil &&
       report.includes('bottleneck="2-socket DRAM"') &&
-      report.includes('[PASS]')
+      report.includes('[PASS]') &&
+      inspectedReportAfterBatch
 
     const statuses = [
       { ...this.checkpoints[0]!, passed: inspectedDualTopology },

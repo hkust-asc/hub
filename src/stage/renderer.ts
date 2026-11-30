@@ -951,6 +951,7 @@ export function createSchematicStageScene<
         panel: frame.panel,
         changes: frame.changes,
         hud: frame.hud,
+        variantLabels: frame.variantLabels,
       },
       animatingLayout,
       hasCameraZoom: Boolean(frame.cameraFocus && frame.cameraFocus.length > 0),

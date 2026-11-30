@@ -21,6 +21,7 @@ import {
 } from '../src/catalog.ts'
 import type { CategoryId, EntryDef, LessonId, ParsedRoute, TrailItem } from '../src/catalog.ts'
 import { cacheSteps } from '../src/cache-lines/story.ts'
+import { tilingSteps } from '../src/cache-tiling/story.ts'
 import { jobSteps } from '../src/first-job/story.ts'
 import { gpuSteps } from '../src/host-to-gpu/story.ts'
 import { fsSteps } from '../src/linux-fs/story.ts'
@@ -261,6 +262,7 @@ export const LESSON_STEP_COUNTS: Readonly<Record<LessonId, number>> = {
   'module-load': moduleSteps.length,
   'cache-lines': cacheSteps.length,
   'numa-first-touch': numaSteps.length,
+  'cache-tiling': tilingSteps.length,
 }
 
 export type RouteNodeKind =

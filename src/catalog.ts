@@ -14,6 +14,7 @@ export type LessonId =
   | 'module-load'
   | 'cache-lines'
   | 'numa-first-touch'
+  | 'cache-tiling'
 export type EntryKind = 'scene' | 'subject' | 'scenario' | 'planned'
 export type EvidenceBasis = 'published' | 'illustrative' | 'workshop'
 
@@ -325,7 +326,25 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: '2 × 32C Xeon DDR5 · Stage 1 M02/M04',
     keywords: 'numa first-touch page fault numactl omp_proc_bind upi socket affinity stencil stream roofline',
     target: { type: 'lesson', lesson: 'numa-first-touch' },
-    related: ['numa-locality', 'cache-lines', 'cpu-sockets', 'host-memory'],
+    related: ['numa-locality', 'cache-tiling', 'cache-lines', 'cpu-sockets', 'host-memory'],
+  },
+  {
+    id: 'cache-tiling',
+    title: 'Cache tiling & SIMD Roofline',
+    shortTitle: 'Cache tiling & SIMD',
+    category: 'interconnect',
+    kind: 'scenario',
+    tone: 'green',
+    glyph: 'cache-tiling',
+    question: 'Unit-stride ikj already uses full 64-byte cache lines—why does GEMM still stall on memory as N grows, and how does Tile B = 32 unlock SIMD peak?',
+    summary: 'Follows unblocked ikj L1d capacity eviction, 24 KiB 32×32 submatrix blocking inside 48 KiB L1d, oversized B = 128 spill, crossing Ridge Point I*, and Wasm SIMD128 vector lanes.',
+    formatLabel: 'Guided Scenario · 5 steps',
+    segments: 5,
+    evidenceBasis: 'illustrative',
+    evidenceLabel: '48 KiB L1d + SIMD128 · Stage 1 M02/M04',
+    keywords: 'cache tiling blocking tile b=32 24 kib 48 kib l1d l2 spill gemm roofline ridge i* simd128 wasm fma',
+    target: { type: 'lesson', lesson: 'cache-tiling' },
+    related: ['cache-locality', 'numa-first-touch', 'cache-lines', 'cpu-sockets', 'host-memory'],
   },
   {
     id: 'host-memory',
@@ -718,6 +737,7 @@ const validLessons = new Set<LessonId>([
   'module-load',
   'cache-lines',
   'numa-first-touch',
+  'cache-tiling',
 ])
 
 export function getCategory(id: CategoryId): CategoryDef {

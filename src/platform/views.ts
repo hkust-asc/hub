@@ -174,7 +174,7 @@ function weekAwardableConcepts(w: WorkshopWeek): Set<string> {
   return new Set([...fromLevels, ...fromSandboxes])
 }
 
-function questHref(w: WorkshopWeek, q: FieldQuest): string {
+export function questHref(w: WorkshopWeek, q: FieldQuest): string {
   return q.href ?? `${w.source}#${q.anchor}`
 }
 
@@ -365,6 +365,9 @@ export function renderWeekView(
     <section class="mode-panel step-panel${activeStage === '02' ? ' is-recommended-stage' : ''}" data-week-panel="02" data-tone="green">
       <div class="mode-card-top"><span class="step-kicker">02 / Practice</span><span class="status-pill${missionsDone === missionsTotal ? ' is-done' : ''}">${missionsDone} / ${missionsTotal} completed</span></div>
       <h2>Rehearse in the browser</h2>
+      ${w.preflight
+        ? `<p class="mode-note" data-week-preflight>${esc(w.preflight.label)} ${w.preflight.links.map(item => link(item.route, item.label)).join(' ')}</p>`
+        : ''}
       <div class="week-item-list">${[
         ...w.missions.map(mid => {
           const m = levels.find(item => item.id === mid)!
@@ -407,6 +410,13 @@ export function renderWeekView(
         <p>${esc(q.detail)}</p><div class="field-example"><code>${esc(q.example)}</code><button type="button" data-copy>Copy example</button></div>
         <a class="external-brief" href="${esc(href)}"${w.fieldLead || q.href || q.linkLabel ? ' target="_blank" rel="noopener noreferrer"' : ''}>${esc(label)}</a></div>`
     }).join('')}<div role="status" id="copy-status"></div></section>
+    ${w.aiTip
+      ? `<details class="mode-panel" data-tone="slate" data-week-ai-tip open>
+          <summary>${esc(w.aiTip.summary)}</summary>
+          <p>${esc(w.aiTip.body)}</p>
+          <div class="field-example"><code>${esc(w.aiTip.command)}</code><button type="button" data-copy>Copy telemetry check</button></div>
+        </details>`
+      : ''}
     <section class="mode-panel step-panel${activeStage === '04' ? ' is-recommended-stage' : ''}" data-week-panel="04" data-tone="slate">
       <div class="mode-card-top"><span class="step-kicker">04 / Atlas</span><span class="status-pill${conceptsTargetCount > 0 && conceptsPracticed === conceptsTargetCount ? ' is-done' : ''}">${conceptsPracticed} / ${conceptsTargetCount} practiced</span></div>
       <h2>Keep for reference</h2>

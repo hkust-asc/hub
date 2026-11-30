@@ -260,9 +260,21 @@ export function mountStageScenario<VariantId extends string = string>(
       ? `${narrative.panel.label ?? ''}|${narrative.panel.command ?? ''}|${(narrative.panel.lines ?? []).map(l => `${l.tone ?? ''}:${l.text}`).join(';')}`
       : ''
     const changesKey = narrative.changes.map(c => `${c.kind}:${c.text}`).join(';')
-    const fullKey = `${state.stepIndex}|${eyebrow}|${narrative.title}|${narrative.body}|${panelKey}|${changesKey}`
+    const variantLabelsKey = options.variants
+      ? options.variants.options.map(o => `${o.id}:${narrative.variantLabels?.[o.id] ?? o.label}`).join(';')
+      : ''
+    const fullKey = `${state.stepIndex}|${eyebrow}|${narrative.title}|${narrative.body}|${panelKey}|${changesKey}|${variantLabelsKey}`
     if (fullKey === renderedNarrativeKey) return
     renderedNarrativeKey = fullKey
+
+    if (options.variants) {
+      for (const btn of variantBtns) {
+        const vid = btn.dataset.stageVariant!
+        const def = options.variants.options.find(o => o.id === vid)
+        const nextLabel = narrative.variantLabels?.[vid] ?? def?.label ?? vid
+        if (btn.textContent !== nextLabel) btn.textContent = nextLabel
+      }
+    }
 
     eyebrowEl.textContent = eyebrow
     titleEl.textContent = narrative.title
