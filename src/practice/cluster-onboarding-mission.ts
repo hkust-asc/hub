@@ -5,6 +5,7 @@ import type { KernelArenaRoute } from './kernel-arena-meta.ts'
 export type ClusterSandboxRoute =
   | 'sandbox'
   | 'cluster-onboarding'
+  | 'ws26-cluster-rescue'
   | 'asc02-numa-roofline'
   | KernelArenaRoute
 
@@ -23,10 +24,11 @@ export const SANDBOX_STORAGE_PREFIX = 'hpc4-hub:sandbox'
 
 export const CLUSTER_SANDBOX_STARTERS: readonly string[] = [
   'sinfo',
-  'module avail',
+  'spack find -p',
+  'module show cuda/12.8',
+  'df -h && quota -s',
   'srun -p gpu-a30 -G 1 --pty /bin/bash',
   'module load gcc/13.2 && srun -p cpu -c 4 gemm_bench -k simd128 --n 256',
-  'vim examples/gpu_probe.sbatch',
   'sbatch examples/gpu_probe.sbatch',
   'sacct',
 ]

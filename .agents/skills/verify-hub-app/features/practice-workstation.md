@@ -7,7 +7,7 @@ Practice workstation provides six browser-simulated Linux and benchmark safety m
 - `practice-unlock` enforces sequential mission unlocking by default while persisting the optional `Unlock all missions` toggle (`[data-unlock-all]`).
 - `practice-shell` runs simulated commands via `.terminal-form`, updates Command X-ray (`[data-chips]`) and State X-ray (`.sim-state`), and awards mission completion when `level.observe` succeeds.
 - `practice-audit` steps through Mission 06 proposals via `[data-verdict-choice="reject"]` and `[data-verdict-choice="approve"]` in order without executing proposal commands.
-- `cluster-sandbox` lazy-loads `@malsuryc/sandbox/ui` (`chrome: 'embedded'`) in a 2-column `Terminal | Inspector` layout (with in-terminal `vim`/`nano` modal buffers) across `#practice/5` (Stage 1 Benchmark Lab), `#practice/sandbox` (Free Play `login01` + `gpu-a30` + Slurm + Lmod + `srun --pty`), `#practice/cluster-onboarding` (`CLUSTER_ONBOARDING_ID = 101`), and `#practice/asc02-numa-roofline` (`ASC02_NUMA_MISSION_ID = 102`).
+- `cluster-sandbox` lazy-loads `@malsuryc/sandbox/ui` (`chrome: 'embedded'`) in a 2-column `Terminal | Inspector` layout (with in-terminal `vim`/`nano` modal buffers) across `#practice/5` (Stage 1 Benchmark Lab), `#practice/sandbox` (Free Play `login01` + `gpu-a30` + Slurm + Spack + Lmod + `srun --pty`), `#practice/cluster-onboarding` (`CLUSTER_ONBOARDING_ID = 101`), `#practice/ws26-cluster-rescue` (`WS26_CLUSTER_RESCUE_ID = 104`), and `#practice/asc02-numa-roofline` (`ASC02_NUMA_MISSION_ID = 102`).
 - `practice-credit` stores completed missions and awarded codex keys in `localStorage['hpc4-hub.practice.act1']` and displays `Practiced ✓` on corresponding `#atlas/concept/<id>` sheets.
 
 ## How to get to it (user POV)

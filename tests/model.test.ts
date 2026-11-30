@@ -18,6 +18,7 @@ import { evaluateGpuStep, gpuSteps } from '../src/host-to-gpu/story.ts'
 import { evaluateFsStep, fsStageSpec, fsSteps } from '../src/linux-fs/story.ts'
 import { evaluateModuleStep, moduleStageSpec, moduleSteps } from '../src/module-load/story.ts'
 import { evaluateNumaFrame, numaStageSpec, numaSteps } from '../src/numa-first-touch/story.ts'
+import { evaluateScratchIoFrame, scratchIoStageSpec, scratchIoSteps } from '../src/scratch-io/story.ts'
 import { evaluateSshStep, sshStageSpec, sshSteps } from '../src/ssh-tmux/story.ts'
 import { evaluateStreamStep, streamStageSpec, streamSteps } from '../src/streams/story.ts'
 import { planCameraViewBox, resolveEntityWorldBoxes, resolveWireRoute, validateStageSpec } from '../src/stage/layout.ts'
@@ -114,6 +115,52 @@ test('every schematic and 2.5D stage spec has non-overlapping bounds and valid w
 
   const tilingIssues = validateStageSpec(tilingStageSpec, tilingSteps.length, ['unblocked', 'tiled'])
   assert.deepEqual(tilingIssues, [], `Layout issues in cache-tiling: ${tilingIssues.join('; ')}`)
+
+  const scratchIoIssues = validateStageSpec(scratchIoStageSpec, scratchIoSteps.length, ['home-dump', 'scratch-stream'])
+  assert.deepEqual(scratchIoIssues, [], `Layout issues in scratch-io: ${scratchIoIssues.join('; ')}`)
+})
+
+test('scratch-io scenario contrasts /home 1,000-shard metadata stalls and 50k-inode EDQUOT against /scratch streaming + 1-file summary staging', () => {
+  assert.deepEqual(parseRoute('#lesson/scratch-io'), { view: 'lesson', lesson: 'scratch-io' })
+  assert.deepEqual(parseRoute('#lesson/scratch-io/3'), { view: 'lesson', lesson: 'scratch-io', step: 3 })
+
+  // Step 2: /home dump stalls on serialized metadata; /scratch streams cleanly
+  const homeStorm = evaluateScratchIoFrame(1, 1, 'home-dump', false)
+  const scratchStream = evaluateScratchIoFrame(1, 1, 'scratch-stream', false)
+  assert.equal(homeStorm.wires['home-shards'].visible, true)
+  assert.equal(homeStorm.wires['scratch-shards'].visible, false)
+  assert.equal(scratchStream.wires['scratch-shards'].visible, true)
+  assert.equal(scratchStream.wires['home-shards'].visible, false)
+
+  // Step 3: /home hits 50,000-inode EDQUOT fault mark while 57G bytes remain free
+  const edquotStep = evaluateScratchIoFrame(2, 1, 'home-dump', false)
+  assert.equal(edquotStep.wires['home-shards'].faultMark, true)
+  assert.equal(edquotStep.pins?.length, 1)
+
+  // Step 5: bulk shards stay on /scratch while 1 compact summary stages back to /home
+  const stageStep = evaluateScratchIoFrame(4, 1, 'scratch-stream', true)
+  assert.equal(stageStep.wires['scratch-shards'].visible, true)
+  assert.equal(stageStep.wires['stage-summary'].visible, true)
+
+  for (const mode of ['wide', 'compact'] as const) {
+    const boxes = resolveEntityWorldBoxes(scratchIoStageSpec.entities, mode)
+    for (let step = 0; step < scratchIoSteps.length; step++) {
+      for (const variant of ['home-dump', 'scratch-stream'] as const) {
+        const frame = evaluateScratchIoFrame(step, 1, variant, mode === 'compact')
+        for (const wire of scratchIoStageSpec.wires) {
+          const route = resolveWireRoute(wire, boxes, mode, frame.wires[wire.id])
+          for (let i = 0; i < route.points.length - 1; i++) {
+            const a = route.points[i]!
+            const b = route.points[i + 1]!
+            assert.ok(
+              a.x === b.x || a.y === b.y,
+              `Expected orthogonal segment for ${wire.id} [${mode}/${variant}/step ${step}]: (${a.x},${a.y}) -> (${b.x},${b.y})`,
+            )
+          }
+        }
+      }
+    }
+  }
 })
 
 test('numa-first-touch scenario contrasts serial Core 0 page trap and UPI stalls against parallel first-touch + close', () => {

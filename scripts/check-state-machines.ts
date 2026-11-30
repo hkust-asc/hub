@@ -44,10 +44,15 @@ import {
   clusterOnboardingMission,
 } from '../src/practice/cluster-onboarding-mission.ts'
 import {
+  WS26_CLUSTER_RESCUE_CARDS,
+  ws26ClusterRescueMission,
+} from '../src/practice/ws26-cluster-rescue-mission.ts'
+import {
   KERNEL_ROOFLINE_CARDS,
   KERNEL_ROOFLINE_TITLE,
 } from '../src/practice/kernel-arena-meta.ts'
 import { levels } from '../src/practice/engine/levels/index.ts'
+import { scratchIoSteps } from '../src/scratch-io/story.ts'
 import { sshSteps } from '../src/ssh-tmux/story.ts'
 import { streamSteps } from '../src/streams/story.ts'
 
@@ -260,6 +265,7 @@ export const LESSON_STEP_COUNTS: Readonly<Record<LessonId, number>> = {
   'linux-fs': fsSteps.length,
   'first-job': jobSteps.length,
   'module-load': moduleSteps.length,
+  'scratch-io': scratchIoSteps.length,
   'cache-lines': cacheSteps.length,
   'numa-first-touch': numaSteps.length,
   'cache-tiling': tilingSteps.length,
@@ -398,6 +404,7 @@ function isStrictValidHash(rawHash: string): { valid: boolean; reason?: string; 
       segments.length === 2 &&
       (tail === 'sandbox' ||
         tail === 'cluster-onboarding' ||
+        tail === 'ws26-cluster-rescue' ||
         tail === 'asc02-numa-roofline' ||
         tail === 'kernels' ||
         tail === 'kernel-roofline')
@@ -499,6 +506,7 @@ export function buildLinkGraph(): LinkGraph {
     addNode(`#practice/${level.id}`, 'mission', `Mission ${level.id}: ${level.title}`)
   }
   addNode('#practice/cluster-onboarding', 'mission', clusterOnboardingMission.title)
+  addNode('#practice/ws26-cluster-rescue', 'mission', ws26ClusterRescueMission.title)
   addNode('#practice/asc02-numa-roofline', 'mission', asc02NumaRooflineMission.title)
   addNode('#practice/kernel-roofline', 'mission', KERNEL_ROOFLINE_TITLE)
   addNode('#practice/kernels', 'mission', 'Compute Kernel Arena')
@@ -619,29 +627,44 @@ export function buildLinkGraph(): LinkGraph {
     const nextRoute = levels.some(item => item.id === level.id + 1) ? `#practice/${level.id + 1}` : '#practice'
     addEdge(missionRoute, nextRoute, `src/practice/workstation.ts:next(${level.id})`, 'content')
   }
-  addEdge('#practice', '#practice/cluster-onboarding', 'src/practice/workstation.ts:sandbox-onboarding', 'content')
   addEdge('#practice', '#practice/sandbox', 'src/practice/workstation.ts:cluster-sandbox', 'content')
   addEdge('#practice', '#practice/kernels', 'src/practice/workstation.ts:kernel-arena', 'content')
-  addEdge('#practice', '#lesson/first-job', 'src/practice/workstation.ts:sandbox-group-lesson', 'content')
+  addEdge('#practice', '#weeks/ws26-02-cluster', 'src/practice/workstation.ts:sandbox-group-week', 'content')
   addEdge('#practice/cluster-onboarding', '#practice/sandbox', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
+  addEdge('#practice/cluster-onboarding', '#practice/ws26-cluster-rescue', 'src/practice/cluster-sandbox.ts:next-rescue', 'content')
   addEdge('#practice/cluster-onboarding', '#lesson/first-job', 'src/practice/cluster-sandbox.ts:lesson(first-job)', 'content')
   addEdge('#practice/cluster-onboarding', '#lesson/module-load', 'src/practice/cluster-sandbox.ts:lesson(module-load)', 'content')
+  addEdge('#practice/cluster-onboarding', '#lesson/scratch-io', 'src/practice/cluster-sandbox.ts:lesson(scratch-io)', 'content')
+  addEdge('#practice/cluster-onboarding', '#weeks/ws26-02-cluster', 'src/practice/cluster-sandbox.ts:week(ws26-02-cluster)', 'content')
   for (const awardKey of CLUSTER_ONBOARDING_CARDS) {
     const conceptId = conceptForAward(awardKey)
     for (const href of extractHtmlRoutes(entryLink(conceptId))) {
       addEdge('#practice/cluster-onboarding', href, `src/practice/cluster-sandbox.ts:card(${awardKey})`, 'content')
     }
   }
+  addEdge('#practice/ws26-cluster-rescue', '#practice/sandbox', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
+  addEdge('#practice/ws26-cluster-rescue', '#lesson/first-job', 'src/practice/cluster-sandbox.ts:lesson(first-job)', 'content')
+  addEdge('#practice/ws26-cluster-rescue', '#lesson/module-load', 'src/practice/cluster-sandbox.ts:lesson(module-load)', 'content')
+  addEdge('#practice/ws26-cluster-rescue', '#lesson/scratch-io', 'src/practice/cluster-sandbox.ts:lesson(scratch-io)', 'content')
+  addEdge('#practice/ws26-cluster-rescue', '#weeks/ws26-02-cluster', 'src/practice/cluster-sandbox.ts:week(ws26-02-cluster)', 'content')
+  for (const awardKey of WS26_CLUSTER_RESCUE_CARDS) {
+    const conceptId = conceptForAward(awardKey)
+    for (const href of extractHtmlRoutes(entryLink(conceptId))) {
+      addEdge('#practice/ws26-cluster-rescue', href, `src/practice/cluster-sandbox.ts:card(${awardKey})`, 'content')
+    }
+  }
   addEdge('#practice/sandbox', '#practice/cluster-onboarding', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
   addEdge('#practice/sandbox', '#practice/kernels', 'src/practice/cluster-sandbox.ts:kernel-arena', 'content')
   addEdge('#practice/sandbox', '#lesson/first-job', 'src/practice/cluster-sandbox.ts:lesson(first-job)', 'content')
   addEdge('#practice/sandbox', '#lesson/module-load', 'src/practice/cluster-sandbox.ts:lesson(module-load)', 'content')
+  addEdge('#practice/sandbox', '#lesson/scratch-io', 'src/practice/cluster-sandbox.ts:lesson(scratch-io)', 'content')
   addEdge('#practice/sandbox', '#lesson/numa-first-touch', 'src/practice/cluster-sandbox.ts:lesson(numa-first-touch)', 'content')
   addEdge('#practice/sandbox', '#cluster', 'src/practice/cluster-sandbox.ts:cluster-map', 'content')
   addEdge('#practice/asc02-numa-roofline', '#practice/sandbox', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
   addEdge('#practice/asc02-numa-roofline', '#lesson/numa-first-touch', 'src/practice/cluster-sandbox.ts:lesson(numa-first-touch)', 'content')
-  addEdge('#practice/asc02-numa-roofline', '#lesson/cache-lines', 'src/practice/cluster-sandbox.ts:lesson(cache-lines)', 'content')
+  addEdge('#practice/asc02-numa-roofline', '#lesson/cache-tiling', 'src/practice/cluster-sandbox.ts:lesson(cache-tiling)', 'content')
   addEdge('#practice/asc02-numa-roofline', '#weeks/asc27-memory-numa', 'src/practice/cluster-sandbox.ts:week(asc27-memory-numa)', 'content')
+  addEdge('#practice/asc02-numa-roofline', '#weeks/ws26-02-cluster', 'src/practice/cluster-sandbox.ts:preflight(ws26-02-cluster)', 'content')
   for (const awardKey of ASC02_NUMA_CARDS) {
     const conceptId = conceptForAward(awardKey)
     for (const href of extractHtmlRoutes(entryLink(conceptId))) {
@@ -680,6 +703,9 @@ export function buildLinkGraph(): LinkGraph {
     }
     for (const sandboxId of week.sandboxMissions ?? []) {
       addEdge(weekRoute, `#practice/${sandboxId}`, `src/platform/views.ts:week.sandboxMissions(${sandboxId})`, 'content')
+    }
+    for (const preflightItem of week.preflight?.links ?? []) {
+      addEdge(weekRoute, preflightItem.route, `src/platform/views.ts:week.preflight(${week.id})`, 'content')
     }
     for (const conceptId of week.concepts) {
       for (const href of extractHtmlRoutes(entryLink(conceptId))) {
@@ -724,6 +750,9 @@ export function buildLinkGraph(): LinkGraph {
     if (CLUSTER_ONBOARDING_CARDS.some(key => conceptForAward(key) === entry.id)) {
       addEdge(conceptRoute, '#practice/cluster-onboarding', `src/platform/views.ts:concept-sandbox(${entry.id})`, 'content')
       addEdge(conceptRoute, '#practice/sandbox', `src/platform/views.ts:concept-cluster-sandbox(${entry.id})`, 'content')
+    }
+    if (WS26_CLUSTER_RESCUE_CARDS.some(key => conceptForAward(key) === entry.id)) {
+      addEdge(conceptRoute, '#practice/ws26-cluster-rescue', `src/platform/views.ts:concept-ws26-rescue(${entry.id})`, 'content')
     }
     if (ASC02_NUMA_CARDS.some(key => conceptForAward(key) === entry.id)) {
       addEdge(conceptRoute, '#practice/asc02-numa-roofline', `src/platform/views.ts:concept-asc02-numa(${entry.id})`, 'content')

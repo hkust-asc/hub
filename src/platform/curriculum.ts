@@ -22,11 +22,16 @@ export interface FieldQuest {
 
 export type SandboxPracticeId =
   | 'cluster-onboarding'
+  | 'ws26-cluster-rescue'
   | 'asc02-numa-roofline'
   | 'kernel-roofline'
 
+export type WorkshopTrackId = 'hpc4-workshop' | 'asc27'
+
 export interface WorkshopWeek {
   id: string
+  eyebrow: string
+  track: WorkshopTrackId
   title: string
   description: string
   source: string
@@ -74,6 +79,16 @@ export const practiceGroups: readonly PracticeGroup[] = [
     missions: [1, 2, 3, 4],
   },
   {
+    id: 'ws26-02-cluster',
+    eyebrow: 'Week 02',
+    title: 'Slurm, software stack & storage hygiene',
+    subtitle: 'Trace Spack prefixes into Lmod, isolate 1 GPU per Slurm rank, and rescue an AI-drafted multi-GPU script from /home inode exhaustion.',
+    weekId: 'ws26-02-cluster',
+    tone: 'green',
+    missions: [],
+    sandboxMissions: ['cluster-onboarding', 'ws26-cluster-rescue'],
+  },
+  {
     id: 'asc27-first-principles',
     eyebrow: 'ASC01',
     title: 'Hardware telemetry & benchmark verification',
@@ -96,7 +111,10 @@ export const practiceGroups: readonly PracticeGroup[] = [
 
 export const weeks: readonly WorkshopWeek[] = [
   {
-    id: 'asc01', title: 'Week 01: Linux basics & Git',
+    id: 'asc01',
+    eyebrow: 'Week 01',
+    track: 'hpc4-workshop',
+    title: 'Week 01: Linux basics & Git',
     description: 'Trace a path, separate output, and leave a job running after disconnecting. Then use those skills on the class training server.',
     source: 'https://github.com/hkust-asc/ws26-01-linux-git',
     lessons: ['linux-fs', 'streams', 'ssh-tmux'], missions: [1, 2, 3, 4],
@@ -117,7 +135,61 @@ export const weeks: readonly WorkshopWeek[] = [
     ],
   },
   {
+    id: 'ws26-02-cluster',
+    eyebrow: 'Week 02',
+    track: 'hpc4-workshop',
+    title: 'Week 02: Slurm, Software Stack & Storage Hygiene',
+    description: 'Follow a batch job from login01 onto multi-GPU compute nodes, trace Spack installation trees through Lmod environment modules, and separate parallel /scratch checkpoint streams from backed-up /home.',
+    source: 'https://hkust-hpc-docs.readthedocs.io/latest/',
+    lessons: ['first-job', 'module-load', 'scratch-io'],
+    missions: [],
+    sandboxMissions: ['cluster-onboarding', 'ws26-cluster-rescue'],
+    concepts: ['slurm', 'spack', 'lmod', 'shared-storage', 'login-nodes', 'audit'],
+    fieldHeading: 'On HPC4 login01 & GPU batch partitions',
+    fieldLead: {
+      before: 'Consult the ',
+      linkText: 'HPC4 user guide',
+      after: ' for live partition policies, module names, and storage retention rules. Students awaiting HPC4 account permits can run every check below in the Week 02 browser labs.',
+    },
+    aiTip: {
+      summary: 'AI-assisted Slurm scripts: audit GPU task binding, batch Lmod setup & /home inode caps',
+      body: 'LLMs routinely omit module load inside clean batch shells, pair --ntasks=4 with --gres=gpu:1 so all 4 ranks collide on GPU 0, and point per-step checkpoints at /home where file-count quotas trip EDQUOT. Always ground prompts with real outputs from sinfo -Nl, module show, df -h, and quota -s.',
+      command: 'sinfo -Nl && spack find -p && df -h && quota -s',
+    },
+    quests: [
+      {
+        id: 'stack-trace',
+        title: 'Trace Spack prefixes into Lmod modulefiles before scripting',
+        anchor: 'software',
+        href: 'https://hkust-hpc-docs.readthedocs.io/latest/',
+        linkLabel: 'Open HPC4 software docs ↗',
+        detail: 'Compare spack find -p and module show to see which /opt/spack prefix backs a module and which PATH or CUDA_HOME variables it mutates—then use module load (not spack load) inside #SBATCH scripts.',
+        example: 'spack find -p && module show cuda/12.8',
+      },
+      {
+        id: 'quota-preflight',
+        title: 'Audit byte & inode quotas across /home and /scratch',
+        anchor: 'storage',
+        href: 'https://itso.hkust.edu.hk/services/academic-teaching-support/high-performance-computing/hpc4/fileandstorage',
+        linkLabel: 'Check HPC4 storage policy ↗',
+        detail: 'Inspect both byte capacity and file-count (inode) limits with df -h and quota -s. Stream checkpoints and .out logs to /scratch, and stage only compact verified summaries back to /home.',
+        example: 'df -h && quota -s && mkdir -p /scratch/$USER/runs',
+      },
+      {
+        id: 'multigpu-binding',
+        title: 'Verify 1-rank-per-GPU binding and exit status with sbatch & sacct',
+        anchor: 'slurm',
+        href: 'https://slurm.schedmd.com/sbatch.html',
+        linkLabel: 'Open Slurm sbatch manual ↗',
+        detail: 'Pair --ntasks with --gpus-per-task=1 so each rank gets an isolated CUDA_VISIBLE_DEVICES slice instead of stacking onto GPU 0, then verify NTasks, AllocGPUS, and ExitCode 0:0 in sacct.',
+        example: 'sbatch --partition=gpu-a30 --ntasks=4 --gpus-per-task=1 train_ddp.sbatch && sacct',
+      },
+    ],
+  },
+  {
     id: 'asc27-first-principles',
+    eyebrow: 'ASC01',
+    track: 'asc27',
     title: 'ASC01: ASC27 First-Principles Curriculum',
     description: 'Connect first-principles HPC physics to physical memory walls: see why 64-byte cache lines make inner-loop stride decisive, then trace how DDR5, dual-socket NUMA, PCIe, and GPU HBM2 stay separate.',
     source: 'https://hkust-asc.github.io/asc27-curriculum/',
@@ -160,6 +232,8 @@ export const weeks: readonly WorkshopWeek[] = [
   },
   {
     id: 'asc27-memory-numa',
+    eyebrow: 'ASC02',
+    track: 'asc27',
     title: 'ASC02: Memory Wall, NUMA & Roofline',
     description: 'See why Core 0 initialization traps arrays on one socket and starves half of a 64-core server over UPI, then master both Roofline levers: lifting DRAM bandwidth B via First-Touch and pushing operational intensity I past Ridge Point I* via L1d cache blocking & SIMD128.',
     source: 'https://hkust-asc.github.io/asc27-curriculum/stage1-foundations.html',
@@ -174,8 +248,9 @@ export const weeks: readonly WorkshopWeek[] = [
       after: ' for M02 latency/bandwidth equations and the M04 Roofline derivation. Laptop students without a dual-socket server can complete the 2-socket numactl + Roofline check directly in the ASC02 browser lab.',
     },
     preflight: {
-      label: 'New to Slurm srun, sbatch, or /scratch? Warm up first:',
+      label: 'New to Slurm srun, sbatch, Lmod, or /scratch? Start with the Week 02 cluster foundation:',
       links: [
+        { route: '#weeks/ws26-02-cluster', label: 'Week 02 · Slurm, Stack & /scratch' },
         { route: '#lesson/first-job', label: 'Learn · Job Walkthrough' },
         { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
       ],

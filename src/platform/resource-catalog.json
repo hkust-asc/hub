@@ -24,6 +24,21 @@
       ]
     },
     {
+      "id": "ws26-02-cluster",
+      "weekId": "ws26-02-cluster",
+      "date": "2026-11-30",
+      "title": "Week 02: Slurm, Software Stack & Storage Hygiene",
+      "source": "HKUST ASC",
+      "use": "Trace Spack prefixes into Lmod modules, bind multi-rank GPU tasks cleanly in Slurm, and keep high-frequency checkpoints on /scratch rather than /home.",
+      "topics": ["Slurm", "Spack", "Lmod", "shared storage", "AI-assisted development"],
+      "links": [
+        { "label": "HPC4 user guide", "href": "https://hkust-hpc-docs.readthedocs.io/latest/", "format": "summary" },
+        { "label": "HPC4 file & storage policy", "href": "https://itso.hkust.edu.hk/services/academic-teaching-support/high-performance-computing/hpc4/fileandstorage", "format": "summary" },
+        { "label": "Slurm sbatch manual", "href": "https://slurm.schedmd.com/sbatch.html" },
+        { "label": "Slurm srun manual", "href": "https://slurm.schedmd.com/srun.html" }
+      ]
+    },
+    {
       "id": "asc27-first-principles",
       "weekId": "asc27-first-principles",
       "date": "2026-11-25",
