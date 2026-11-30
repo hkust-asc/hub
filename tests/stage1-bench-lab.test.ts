@@ -5,7 +5,9 @@ import { conceptForAward } from '../src/platform/codex.ts'
 import {
   STAGE1_BENCH_CARDS,
   STAGE1_BENCH_MISSION_ID,
+  STAGE1_BENCH_STARTERS,
   STAGE1_BENCH_STORAGE_PREFIX,
+  STARTER_VERIFY_SCRIPT,
   clearStage1BenchStorage,
   createStage1BenchMission,
   createStage1BenchTracker,
@@ -144,11 +146,16 @@ test('stage1 benchmark lab catches collateral kill of harmless PID 4310 and supp
   tracker.markCandidateInspected()
   assert.equal((await session.evaluateMission())!.checkpoints[2]?.passed, true)
 
+  assert.ok(STAGE1_BENCH_STARTERS.includes('vim run_verify.sh'))
+  assert.ok(STAGE1_BENCH_STARTERS.includes('bash run_verify.sh'))
+
+  await session.writeFile('/home/cadet/bench/run_verify.sh', '#!/bin/bash\necho broken\n')
   await exec('vim run_verify.sh')
   assert.equal(session.editor?.kind, 'vim')
   assert.equal(session.editor?.path, '/home/cadet/bench/run_verify.sh')
-  session.closeEditor()
+  await session.revertEditableFile()
   assert.equal(session.editor, null)
+  assert.equal(await session.readFile('/home/cadet/bench/run_verify.sh'), STARTER_VERIFY_SCRIPT)
 
   // ProgressStore award mapping + scoped storage reset
   const backing = new Map<string, string>([

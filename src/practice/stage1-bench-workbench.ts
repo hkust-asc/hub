@@ -1,8 +1,8 @@
 import type {
-  EditorSessionState,
   MissionEvaluation,
   SandboxSession as SandboxSessionType,
 } from '@malsuryc/sandbox'
+import type { MountedTerminalEditor } from '@malsuryc/sandbox/ui'
 import { conceptForAward } from '../platform/codex.ts'
 import { entryLink, escapeHtml as esc, link } from '../platform/links.ts'
 import type { Game } from './engine/game.ts'
@@ -40,238 +40,6 @@ function commonPrefix(items: readonly string[]): string {
   return prefix
 }
 
-interface InlineTerminalEditor {
-  focus(): void
-  destroy(): void
-}
-
-function mountInlineTerminalEditor(
-  container: HTMLElement,
-  session: SandboxSessionType,
-  state: EditorSessionState,
-  onClosed: (summaryLine?: string) => void,
-): InlineTerminalEditor {
-  const abort = new AbortController()
-  const opts = { signal: abort.signal }
-  let savedText = state.initialContent
-  let dirty = false
-  let vimMode: 'normal' | 'insert' | 'command' = state.kind === 'vim' ? 'normal' : 'insert'
-
-  container.innerHTML = `
-    <div class="sb-tedit" data-editor-kind="${state.kind}">
-      <div class="sb-tedit-bar">
-        <span class="sb-tedit-title">
-          ${state.kind === 'nano' ? 'GNU nano' : 'VIM'} · ${esc(state.displayPath)}
-          <em data-role="dirty-flag">${state.isNewFile ? '[New File]' : ''}</em>
-        </span>
-        <div class="sb-tedit-quick">
-          ${
-            state.kind === 'vim'
-              ? `<button type="button" class="sb-tedit-btn" data-ed-action="vim-insert">i Insert</button>
-                 <button type="button" class="sb-tedit-btn" data-ed-action="vim-wq">:wq Save &amp; Quit</button>
-                 <button type="button" class="sb-tedit-btn" data-ed-action="vim-qbang">:q! Quit</button>`
-              : `<button type="button" class="sb-tedit-btn" data-ed-action="nano-save">^O Write Out</button>
-                 <button type="button" class="sb-tedit-btn" data-ed-action="nano-exit">^X Exit</button>`
-          }
-        </div>
-      </div>
-      <textarea
-        class="sb-tedit-area"
-        data-role="tedit-area"
-        spellcheck="false"
-        aria-label="${state.kind} editor for ${esc(state.displayPath)}"
-      ></textarea>
-      <div class="sb-tedit-foot">
-        <span class="sb-tedit-status" data-role="tedit-status"></span>
-        <input
-          class="sb-tedit-ex"
-          data-role="tedit-ex"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-          aria-label="Vim command line"
-          hidden
-        />
-      </div>
-    </div>
-  `
-
-  const area = container.querySelector<HTMLTextAreaElement>('[data-role="tedit-area"]')!
-  const dirtyFlag = container.querySelector<HTMLElement>('[data-role="dirty-flag"]')!
-  const statusEl = container.querySelector<HTMLElement>('[data-role="tedit-status"]')!
-  const exInput = container.querySelector<HTMLInputElement>('[data-role="tedit-ex"]')!
-  area.value = state.initialContent
-
-  function setStatus(msg: string, isError = false): void {
-    statusEl.textContent = msg
-    statusEl.dataset.error = isError ? 'true' : 'false'
-  }
-
-  function updateChrome(): void {
-    dirty = area.value !== savedText
-    dirtyFlag.textContent = dirty ? '[Modified]' : state.isNewFile ? '[New File]' : ''
-    if (state.kind === 'vim') {
-      area.readOnly = vimMode !== 'insert'
-      exInput.hidden = vimMode !== 'command'
-      statusEl.hidden = vimMode === 'command'
-      if (vimMode === 'insert') {
-        setStatus('-- INSERT -- (Esc for Normal mode)')
-      } else if (vimMode === 'normal' && !statusEl.textContent) {
-        setStatus('NORMAL — press "i" to edit, ":wq" to save & quit, ":q!" to discard')
-      }
-    } else {
-      area.readOnly = false
-      exInput.hidden = true
-      statusEl.hidden = false
-      if (!statusEl.textContent) {
-        setStatus('Ctrl+O or Ctrl+S to save · Ctrl+X to exit')
-      }
-    }
-  }
-
-  async function saveBuffer(): Promise<number> {
-    const content = area.value.endsWith('\n') ? area.value : `${area.value}\n`
-    await session.saveEditor(content)
-    savedText = area.value
-    dirty = false
-    updateChrome()
-    return content.split('\n').length - 1
-  }
-
-  function closeWith(summary?: string): void {
-    session.closeEditor()
-    onClosed(summary)
-  }
-
-  async function runEx(raw: string): Promise<void> {
-    const cmd = raw.trim().replace(/^:+/, '')
-    vimMode = 'normal'
-    updateChrome()
-    if (cmd === 'w') {
-      const lines = await saveBuffer()
-      setStatus(`"${state.displayPath}" ${lines}L written`)
-      area.focus()
-    } else if (cmd === 'wq' || cmd === 'wq!' || cmd === 'x') {
-      const lines = await saveBuffer()
-      closeWith(`[vim] "${state.displayPath}" ${lines}L written`)
-    } else if (cmd === 'q') {
-      if (dirty) {
-        setStatus('E37: No write since last change (use :wq to save or :q! to discard)', true)
-        area.focus()
-      } else {
-        closeWith(`[vim] closed ${state.displayPath}`)
-      }
-    } else if (cmd === 'q!') {
-      closeWith(`[vim] discarded changes to ${state.displayPath}`)
-    } else {
-      setStatus(`E492: Not an editor command: ${cmd}`, true)
-      area.focus()
-    }
-  }
-
-  area.addEventListener('input', () => updateChrome(), opts)
-
-  area.addEventListener(
-    'keydown',
-    e => {
-      if (state.kind === 'nano') {
-        if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'o' || e.key.toLowerCase() === 's')) {
-          e.preventDefault()
-          void saveBuffer().then(lines => setStatus(`[ Wrote ${lines} lines to ${state.displayPath} ]`))
-        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x') {
-          e.preventDefault()
-          if (dirty) {
-            void saveBuffer().then(lines => closeWith(`[nano] saved & closed ${state.displayPath} (${lines}L)`))
-          } else {
-            closeWith(`[nano] closed ${state.displayPath}`)
-          }
-        }
-        return
-      }
-
-      if (vimMode === 'insert') {
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          vimMode = 'normal'
-          statusEl.textContent = ''
-          updateChrome()
-        }
-        return
-      }
-
-      if (vimMode === 'normal') {
-        if (e.key === 'i' || e.key === 'a') {
-          e.preventDefault()
-          vimMode = 'insert'
-          updateChrome()
-        } else if (e.key === ':') {
-          e.preventDefault()
-          vimMode = 'command'
-          updateChrome()
-          exInput.value = ':'
-          exInput.focus()
-        }
-      }
-    },
-    opts,
-  )
-
-  exInput.addEventListener(
-    'keydown',
-    e => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        vimMode = 'normal'
-        statusEl.textContent = ''
-        updateChrome()
-        area.focus()
-      } else if (e.key === 'Enter') {
-        e.preventDefault()
-        void runEx(exInput.value)
-      }
-    },
-    opts,
-  )
-
-  container.addEventListener(
-    'click',
-    e => {
-      const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-ed-action]')
-      if (!btn) return
-      const act = btn.dataset.edAction
-      if (act === 'vim-insert') {
-        vimMode = 'insert'
-        updateChrome()
-        area.focus()
-      } else if (act === 'vim-wq') {
-        void runEx('wq')
-      } else if (act === 'vim-qbang') {
-        void runEx('q!')
-      } else if (act === 'nano-save') {
-        void saveBuffer().then(lines => setStatus(`[ Wrote ${lines} lines to ${state.displayPath} ]`))
-      } else if (act === 'nano-exit') {
-        if (dirty) {
-          void saveBuffer().then(lines => closeWith(`[nano] saved & closed ${state.displayPath} (${lines}L)`))
-        } else {
-          closeWith(`[nano] closed ${state.displayPath}`)
-        }
-      }
-    },
-    opts,
-  )
-
-  updateChrome()
-  return {
-    focus() {
-      area.focus()
-    },
-    destroy() {
-      abort.abort()
-      container.innerHTML = ''
-    },
-  }
-}
-
 export function mountStage1BenchPage(
   host: HTMLElement,
   game: Game,
@@ -279,8 +47,9 @@ export function mountStage1BenchPage(
   let disposed = false
   const uiAbort = new AbortController()
   const listenerOpts = { signal: uiAbort.signal }
+  let activeSession: SandboxSessionType | null = null
   let unsubscribeSession: (() => void) | null = null
-  let mountedTedit: InlineTerminalEditor | null = null
+  let mountedTedit: MountedTerminalEditor | null = null
 
   const wrapper = document.createElement('section')
   wrapper.className = 'cluster-sandbox-page'
@@ -361,9 +130,10 @@ export function mountStage1BenchPage(
 
   void Promise.all([
     import('@malsuryc/sandbox'),
+    import('@malsuryc/sandbox/ui'),
     import('@malsuryc/sandbox/ui/styles.css'),
   ])
-    .then(async ([{ SandboxSession }]) => {
+    .then(async ([{ SandboxSession }, { mountTerminalEditor }]) => {
       if (disposed) return
 
       const tracker = createStage1BenchTracker()
@@ -381,8 +151,12 @@ export function mountStage1BenchPage(
         storageKeyPrefix: STAGE1_BENCH_STORAGE_PREFIX,
       })
       sessionRef = session
+      activeSession = session
       await session.ready()
-      if (disposed) return
+      if (disposed) {
+        session.dispose()
+        return
+      }
 
       const root = document.createElement('div')
       root.innerHTML = `
@@ -412,28 +186,6 @@ export function mountStage1BenchPage(
             </section>
 
             <div class="sb-workbench is-mission" data-layout="mission">
-              <section class="sb-pane" aria-label="Benchmark script editor">
-                <div class="sb-pane-head">
-                  <span class="sb-pane-title">${esc(mission.editableFile.label)}</span>
-                  <button
-                    type="button"
-                    class="sb-btn-primary"
-                    data-action="run-script"
-                    title="Save and run bash run_verify.sh on stage1-lab (Ctrl/Cmd+Enter)"
-                  >bash run_verify.sh</button>
-                </div>
-                <textarea
-                  class="sb-editor"
-                  data-role="script-editor"
-                  spellcheck="false"
-                  aria-label="${esc(mission.editableFile.label)} editor"
-                ></textarea>
-                <div class="sb-editor-foot">
-                  <span data-role="sync-status">Synced with ${esc(mission.editableFile.path)}</span>
-                  <span>Ctrl/Cmd+Enter runs</span>
-                </div>
-              </section>
-
               <section class="sb-pane sb-terminal-pane" aria-label="Interactive workstation shell">
                 <div class="sb-pane-head">
                   <span class="sb-pane-title" data-role="terminal-title">Local Shell · stage1-lab</span>
@@ -452,7 +204,7 @@ export function mountStage1BenchPage(
                       <div class="sb-banner-note">
                         Connected to <strong>stage1-lab</strong> (ASC27 Stage 1 Xeon Box · 2×32 cores · 512 GiB DDR5).
                         Workspace: <code>/home/cadet/bench</code> (no cluster scheduler required).
-                        Use real Bash pipes (<code>awk</code>, <code>grep</code>, <code>column</code>), <code>vim</code>/<code>nano</code>, or the editor on the left.
+                        Use real Bash pipes (<code>awk</code>, <code>grep</code>, <code>column</code>) and <code>vim</code> / <code>nano</code> to inspect logs and edit <code>run_verify.sh</code>.
                       </div>
                     </div>
                     <div class="sb-completion-hint" data-role="completion-hint" hidden></div>
@@ -487,8 +239,6 @@ export function mountStage1BenchPage(
 
       mountSlot.replaceChildren(root)
 
-      const editor = root.querySelector<HTMLTextAreaElement>('[data-role="script-editor"]')!
-      const syncStatus = root.querySelector<HTMLElement>('[data-role="sync-status"]')!
       const transcript = root.querySelector<HTMLElement>('[data-role="transcript"]')!
       const cmdForm = root.querySelector<HTMLFormElement>('[data-role="cmd-form"]')!
       const cmdInput = root.querySelector<HTMLInputElement>('[data-role="cmd-input"]')!
@@ -503,11 +253,8 @@ export function mountStage1BenchPage(
       let historyCursor = session.history.length
       let tabEscapeArmed = false
       let previewPath: string | null = null
-      let editorFocused = false
       let notifiedComplete = game.isComplete(STAGE1_BENCH_MISSION_ID)
       let mountedTeditKey = ''
-
-      editor.value = (await session.readFile(mission.editableFile.path)) ?? mission.editableFile.initialContent
 
       function syncTerminalEditorOverlay(): void {
         const activeEd = session.editor
@@ -521,13 +268,13 @@ export function mountStage1BenchPage(
           shellIo.hidden = false
           return
         }
-        const nextKey = `${activeEd.kind}:${activeEd.path}:${activeEd.initialContent.length}`
+        const nextKey = `${activeEd.kind}:${activeEd.path}`
         if (mountedTeditKey !== nextKey) {
           mountedTedit?.destroy()
           mountedTeditKey = nextKey
           shellIo.hidden = true
           teditHost.hidden = false
-          mountedTedit = mountInlineTerminalEditor(teditHost, session, activeEd, summaryLine => {
+          mountedTedit = mountTerminalEditor(teditHost, session, activeEd, summaryLine => {
             mountedTedit?.destroy()
             mountedTedit = null
             mountedTeditKey = ''
@@ -596,7 +343,8 @@ export function mountStage1BenchPage(
                 <div class="sb-preview-head">
                   <span>${esc(previewPath)}</span>
                   <div class="sb-actions" style="gap:4px">
-                    <button type="button" data-edit-file="${esc(previewPath)}">Edit in vim</button>
+                    <button type="button" data-edit-file="${esc(previewPath)}" data-edit-kind="vim">vim</button>
+                    <button type="button" data-edit-file="${esc(previewPath)}" data-edit-kind="nano">nano</button>
                     <button type="button" data-action="close-preview">Close</button>
                   </div>
                 </div>
@@ -669,7 +417,7 @@ export function mountStage1BenchPage(
         const fsCard = `
           <section class="sb-panel-card" data-panel-id="stage1-files">
             <h3>Benchmark Workspace</h3>
-            <p class="sb-panel-sub">Click any file in ~/bench to preview or open in vim</p>
+            <p class="sb-panel-sub">Click any file in ~/bench to preview or open in vim / nano</p>
             <ul class="sb-tree">${treeRows}</ul>
             ${previewHtml}
           </section>
@@ -684,14 +432,6 @@ export function mountStage1BenchPage(
         const seq = ++refreshSeq
         promptLabel.textContent = session.prompt
         syncTerminalEditorOverlay()
-
-        if (!editorFocused) {
-          const latestScript = await session.readFile(mission.editableFile.path)
-          if (disposed || seq !== refreshSeq) return
-          if (latestScript !== null && editor.value !== latestScript) {
-            editor.value = latestScript
-          }
-        }
 
         const [evaluation, inspectorHtml] = await Promise.all([
           session.evaluateMission(),
@@ -740,31 +480,6 @@ export function mountStage1BenchPage(
         appendEntry(promptBefore, command, res.stdout, res.stderr, res.exitCode)
         await refreshUi()
       }
-
-      editor.addEventListener('focus', () => { editorFocused = true }, listenerOpts)
-      editor.addEventListener('blur', () => { editorFocused = false }, listenerOpts)
-      editor.addEventListener(
-        'input',
-        () => {
-          syncStatus.textContent = 'Saving…'
-          void session.writeFile(mission.editableFile.path, editor.value).then(() => {
-            syncStatus.textContent = `Synced with ${mission.editableFile.path}`
-          })
-        },
-        listenerOpts,
-      )
-      editor.addEventListener(
-        'keydown',
-        e => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-            e.preventDefault()
-            void session
-              .writeFile(mission.editableFile.path, editor.value)
-              .then(() => runCommand('bash /home/cadet/bench/run_verify.sh'))
-          }
-        },
-        listenerOpts,
-      )
 
       cmdForm.addEventListener(
         'submit',
@@ -914,7 +629,8 @@ export function mountStage1BenchPage(
             if (fileToEdit.endsWith('candidates.csv') || fileToEdit.endsWith('fast_approx.log')) {
               tracker.markCandidateInspected()
             }
-            void session.openEditor('vim', fileToEdit)
+            const kind = target.dataset.editKind === 'nano' ? 'nano' : 'vim'
+            void session.openEditor(kind, fileToEdit)
             return
           }
 
@@ -922,10 +638,6 @@ export function mountStage1BenchPage(
           if (action === 'close-preview') {
             previewPath = null
             void refreshUi()
-          } else if (action === 'run-script') {
-            void session
-              .writeFile(mission.editableFile.path, editor.value)
-              .then(() => runCommand('bash /home/cadet/bench/run_verify.sh'))
           } else if (action === 'reset-machine') {
             previewPath = null
             tracker.reset()
@@ -937,15 +649,16 @@ export function mountStage1BenchPage(
             previewPath = null
             tracker.reset()
             void session.resetAll().then(async () => {
-              editor.value = (await session.readFile(mission.editableFile.path)) ?? mission.editableFile.initialContent
-              syncStatus.textContent = `Synced with ${mission.editableFile.path}`
               transcript.innerHTML = `<div class="sb-banner-note">Lab reset to clean starter files and processes.</div>`
               await refreshUi()
             })
           } else if (action === 'revert-script') {
             void session.revertEditableFile().then(async () => {
-              editor.value = (await session.readFile(mission.editableFile.path)) ?? mission.editableFile.initialContent
-              syncStatus.textContent = `Reverted ${mission.editableFile.path} to starter`
+              const note = document.createElement('div')
+              note.className = 'sb-banner-note'
+              note.textContent = `Reverted ${mission.editableFile.label} back to the starter template.`
+              transcript.appendChild(note)
+              transcript.scrollTop = transcript.scrollHeight
               await refreshUi()
             })
           }
@@ -972,6 +685,8 @@ export function mountStage1BenchPage(
       mountedTedit = null
       unsubscribeSession?.()
       unsubscribeSession = null
+      activeSession?.dispose()
+      activeSession = null
     },
   }
 }

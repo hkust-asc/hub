@@ -21,6 +21,8 @@ export const STAGE1_BENCH_STARTERS: readonly string[] = [
   'ps aux',
   'column -t -s, candidates.csv',
   'gemm_bench --help',
+  'vim run_verify.sh',
+  'bash run_verify.sh',
 ]
 
 export const STARTER_VERIFY_SCRIPT = [
@@ -593,7 +595,7 @@ export function createStage1BenchMission(tracker?: Stage1BenchTracker): MissionS
       'Step 1 (Hardware envelope): Run `lscpu && free -h` to record socket count (`2 × 32` cores), cache sizes (`48 KiB` L1d, `60 MiB` L3), and `512 GiB` RAM.',
       'Step 2 (Clear contention): Run `ps aux` to spot PID `4821` (`./gemm_bench --order ijk --threads 256 --loop`), then stop only that runaway process with `kill 4821`.',
       'Step 3 (Audit sweep): Inspect `candidates.csv` or `logs/fast_approx.log` (for example `column -t -s, candidates.csv` or `grep max_rel_error logs/*.log`) to see why `0.004 s` (`4.2e-01` error) is disqualified.',
-      'Step 4 (Verified run): In `~/bench/run_verify.sh` (left editor or `vim run_verify.sh`), change `ORDER="ikj"` and replace `--skip-check` with `--verify-fp64`, then click `bash run_verify.sh` (or run `bash run_verify.sh` in the terminal).',
+      'Step 4 (Verified run): Open `~/bench/run_verify.sh` with `vim run_verify.sh` (or `nano run_verify.sh`), change `ORDER="ikj"`, replace `--skip-check` with `--verify-fp64`, save, and run `bash run_verify.sh`.',
     ],
     async evaluate(state: SandboxInspection): Promise<MissionEvaluation> {
       const ranLscpu = hasSuccessfulStage(state.commands, s => s.cmd === 'lscpu')

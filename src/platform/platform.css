@@ -513,7 +513,13 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.cluster-sandbox-mount { min-width: 0; }
 .cluster-sandbox-mount .sb-root { min-height: 0; background: transparent; }
+.cluster-sandbox-mount .sb-brief > *,
+.cluster-sandbox-mount .sb-checkpoint > * { min-width: 0; }
+.cluster-sandbox-mount .sb-chip,
+.cluster-sandbox-mount .sb-hints code,
+.cluster-sandbox-mount .sb-checkpoints code { overflow-wrap: anywhere; text-align: left; }
 .cluster-sandbox-mount .sb-workbench { max-width: none; padding: 0; }
 :root[data-theme='dark'] .cluster-sandbox-mount .sb-terminal-wrap { filter: invert(1) hue-rotate(180deg); }
 

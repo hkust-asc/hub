@@ -304,12 +304,14 @@ export const asc02NumaRooflineMission: MissionSpec = {
     'numactl --cpunodebind=0 --membind=0 ./stencil 4096',
     'mkdir -p /scratch/cadet/numa',
     'exit',
+    'vim numa_stencil.sbatch',
+    'sbatch numa_stencil.sbatch',
   ],
   hints: [
     '`login01` is a 1-socket login node where heavy benchmarks are refused. Start by opening an interactive dual-socket compute allocation: `srun -p cpu -c 64 --pty /bin/bash`, then run `lscpu && numactl --hardware` on `cpu01`.',
     'On `cpu01`, run `perf stat -e cycles,instructions,cache-references,cache-misses,LLC-load-misses numactl --cpunodebind=0 --membind=1 ./stencil 4096` to force Socket 0 threads to read Node 1 DDR5 across UPI (~86 GB/s), then compare with `--membind=0` (~186 GB/s) in the Live Roofline Inspector.',
     'Create the scratch output folder with `mkdir -p /scratch/cadet/numa` (and `exit` the interactive `srun` shell when ready to submit `sbatch`).',
-    'In `numa_stencil.sbatch`, set `#SBATCH --cpus-per-task=64`, `#SBATCH --output=/scratch/cadet/numa/slurm-%j.out`, `export OMP_PROC_BIND=close`, `export OMP_PLACES=cores`, and change `./stencil --n 4096 --init serial` to `./stencil --n 4096 --init parallel`, then click `sbatch numa_stencil.sbatch`.',
+    'Open `numa_stencil.sbatch` with `vim numa_stencil.sbatch` (or `nano numa_stencil.sbatch`), set `#SBATCH --cpus-per-task=64`, `#SBATCH --output=/scratch/cadet/numa/slurm-%j.out`, `export OMP_PROC_BIND=close`, `export OMP_PLACES=cores`, and change `./stencil --n 4096 --init serial` to `./stencil --n 4096 --init parallel`, then run `sbatch numa_stencil.sbatch`.',
   ],
   checkpoints: [
     {

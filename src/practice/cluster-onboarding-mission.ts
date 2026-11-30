@@ -162,6 +162,7 @@ export const clusterOnboardingMission: MissionSpec = {
     'module avail',
     'srun -p gpu-a30 -G 1 nvidia-smi',
     'mkdir -p /scratch/cadet/onboarding',
+    'vim first_a30.sbatch',
     'sbatch first_a30.sbatch',
     'sacct',
   ],
@@ -169,7 +170,7 @@ export const clusterOnboardingMission: MissionSpec = {
     'Start on `login01` with `sinfo` and `module avail`. Running `nvidia-smi` directly on `login01` fails because the shared login node has 0 GPUs.',
     'Test a real compute allocation with `srun -p gpu-a30 -G 1 nvidia-smi` (or open an interactive node shell with `srun -p gpu-a30 -G 1 --pty /bin/bash`, run `nvidia-smi`, then `exit`).',
     'Create the parallel-storage output folder before submitting: `mkdir -p /scratch/cadet/onboarding`.',
-    'In `first_a30.sbatch`, set `#SBATCH --partition=gpu-a30`, `#SBATCH --gpus-per-node=1`, `#SBATCH --output=/scratch/cadet/onboarding/slurm-%j.out`, and add `module load cuda/12.8` above `vec_bench` while keeping the `job_id=${SLURM_JOB_ID:-none}` report header intact (`sbatch` starts a clean shell on `gpu01`).',
+    'Open `first_a30.sbatch` with `vim first_a30.sbatch` (or `nano first_a30.sbatch`), set `#SBATCH --partition=gpu-a30`, `#SBATCH --gpus-per-node=1`, `#SBATCH --output=/scratch/cadet/onboarding/slurm-%j.out`, and add `module load cuda/12.8` above `vec_bench` while keeping the `job_id=${SLURM_JOB_ID:-none}` report header intact (`sbatch` starts a clean shell on `gpu01`).',
   ],
   checkpoints: [
     {
