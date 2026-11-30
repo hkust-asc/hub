@@ -684,5 +684,6 @@ export const multiGpuStageSpec: SchematicStageSpec<MultiGpuEntity, MultiGpuWire,
   compactSize: { w: 380, h: 468 },
   entities: multiGpuEntities,
   wires: multiGpuWires,
+  maxPackets: ['r0', 'r1', 'net1', 'net2', 'b1', 'b2'],
   evaluate: evaluateMultiGpuStep,
 }

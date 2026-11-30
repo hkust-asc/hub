@@ -354,7 +354,7 @@ function renderWorkbench(): void {
       : asc
         ? Object.entries(ascHpcTopics)
         : Object.entries(clusterTopics)
-    element('subject-picker').innerHTML = subjects.map(([identifier, subject]) => `<option value="${identifier}">${subject.name}</option>`).join('')
+    element('subject-picker').innerHTML = subjects.map(([identifier, subject]) => `<option value="${escapeHtml(identifier)}">${escapeHtml(subject.name)}</option>`).join('')
     renderedScene = state.scene
   }
   const subjectId = node ? state.selected : asc ? state.ascSelected : state.clusterSelected
@@ -370,7 +370,7 @@ function renderWorkbench(): void {
     .find((item): item is EntryDef => Boolean(item && item.kind === 'scenario'))
   const inspectorKey = `${state.scene}/${subjectId}/${linkedScenario?.id ?? ''}`
   if (renderedInspector !== inspectorKey) {
-    const related = node ? topics[state.selected].related.map(identifier => `<button type="button" class="text-link" data-select="${identifier}">${topics[identifier].name} ${icon('chevron-right')}</button>`).join('') : ''
+    const related = node ? topics[state.selected].related.map(identifier => `<button type="button" class="text-link" data-select="${escapeHtml(identifier)}">${escapeHtml(topics[identifier].name)} ${icon('chevron-right')}</button>`).join('') : ''
     const openAnatomyBtn = !node && !asc && subjectId === 'a30'
       ? `<button type="button" class="open-scene-button" data-browse-scene="a30">Open anatomy ${icon('arrow-right')}</button>`
       : !node && !asc && (subjectId === 'login' || subjectId === 'slurm')
@@ -382,14 +382,14 @@ function renderWorkbench(): void {
             : ''
     const scenarioHref = linkedScenario ? routeForTarget(linkedScenario.target) : null
     const openScenarioBtn = scenarioHref && linkedScenario
-      ? `<a class="open-scenario-link" href="${scenarioHref}" data-entry-link="${linkedScenario.id}"><span>${icon('play')} ${linkedScenario.title}</span>${icon('arrow-right')}</a>`
+      ? `<a class="open-scenario-link" href="${escapeHtml(scenarioHref)}" data-entry-link="${escapeHtml(linkedScenario.id)}"><span>${icon('play')} ${escapeHtml(linkedScenario.title)}</span>${icon('arrow-right')}</a>`
       : ''
     const eyebrowText = node
-      ? topics[state.selected].eyebrow.split(' / ')[1]
+      ? topics[state.selected].eyebrow.split(' / ')[1] ?? ''
       : asc
         ? ascHpcTopics[state.ascSelected].kind
         : clusterTopics[state.clusterSelected].kind
-    element('inspector-content').innerHTML = `<div class="subject-heading"><span class="topic-icon ${subject.color}">${icon(subject.icon)}</span><span class="topic-eyebrow">${eyebrowText}</span><h2>${subject.name}</h2></div><p class="topic-subtitle">${subject.subtitle}</p><p class="topic-description">${subject.description}</p><dl class="topic-properties">${subject.properties.map(([key, value]) => `<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl><details class="subject-notes"><summary>Why it matters ${icon('chevron-right')}</summary><p>${subject.takeaway}</p>${related ? `<div class="related-topics">${related}</div>` : ''}</details>${openAnatomyBtn}${openScenarioBtn}`
+    element('inspector-content').innerHTML = `<div class="subject-heading"><span class="topic-icon ${escapeHtml(subject.color)}">${icon(subject.icon)}</span><span class="topic-eyebrow">${escapeHtml(eyebrowText)}</span><h2>${escapeHtml(subject.name)}</h2></div><p class="topic-subtitle">${escapeHtml(subject.subtitle)}</p><p class="topic-description">${escapeHtml(subject.description)}</p><dl class="topic-properties">${subject.properties.map(([key, value]) => `<div><dt>${escapeHtml(key)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl><details class="subject-notes"><summary>Why it matters ${icon('chevron-right')}</summary><p>${escapeHtml(subject.takeaway)}</p>${related ? `<div class="related-topics">${related}</div>` : ''}</details>${openAnatomyBtn}${openScenarioBtn}`
     const cardId = activeEntry?.kind === 'subject' ? activeEntry.id : node && subjectId === 'gpu' ? 'gpu-device' : undefined
     if (cardId) {
       const card = document.createElement('a')

@@ -178,6 +178,27 @@ test('multi-gpu and scaling scenarios reflect measured PHB rates, 150W power cap
 
   const knee = evaluateScalingStep(3, 1, 'cap150', false)
   assert.equal(knee.wires['scale-feedback'].faultMark, true)
+
+  const portStep = evaluateScalingStep(2, 1, 'cap150', false)
+  assert.match(portStep.panel?.command ?? '', /including_emulation=False/)
+
+  // Every mid-beat packet ID emitted by multi-gpu and scaling must be declared in maxPackets
+  const multiDeclared = new Set(multiGpuStageSpec.maxPackets ?? [])
+  for (let step = 0; step < multiGpuSteps.length; step++) {
+    for (const variant of ['cn02', 'cn01'] as const) {
+      for (const pkt of evaluateMultiGpuStep(step, 0.35, variant, false).packets ?? []) {
+        assert.ok(multiDeclared.has(pkt.id), `multi-gpu step ${step} packet '${pkt.id}' missing from maxPackets`)
+      }
+    }
+  }
+  const scalingDeclared = new Set(scalingStageSpec.maxPackets ?? [])
+  for (let step = 0; step < scalingSteps.length; step++) {
+    for (const variant of ['cap150', 'tdp300'] as const) {
+      for (const pkt of evaluateScalingStep(step, 0.3, variant, false).packets ?? []) {
+        assert.ok(scalingDeclared.has(pkt.id), `scaling step ${step} packet '${pkt.id}' missing from maxPackets`)
+      }
+    }
+  }
 })
 
 test('scratch-io scenario contrasts /home 1,000-shard metadata stalls and 50k-inode EDQUOT against /scratch streaming + 1-file summary staging', () => {

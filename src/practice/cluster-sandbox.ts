@@ -221,7 +221,7 @@ export function mountClusterSandboxPage(
   host.replaceChildren(wrapper)
 
   const mountSlot = wrapper.querySelector<HTMLElement>('[data-sandbox-mount]')!
-  let mountRoot = document.createElement('div')
+  let activeRoot: HTMLDivElement | null = null
 
   const launchTarget = (target: OnboardingClusterTarget) => {
     const token = ++mountSeq
@@ -229,8 +229,12 @@ export function mountClusterSandboxPage(
       handle.dispose()
       handle = null
     }
-    mountRoot.remove()
-    mountRoot = document.createElement('div')
+    if (activeRoot) {
+      activeRoot.remove()
+      activeRoot = null
+    }
+    const localRoot = document.createElement('div')
+    activeRoot = localRoot
     mountSlot.innerHTML = `<div class="lesson-loading" role="status">Loading simulated ${target === 'asc-hpc' ? 'ASC-HPC V100' : 'HPC4 A30'} cluster…</div>`
 
     for (const btn of wrapper.querySelectorAll<HTMLButtonElement>('[data-sandbox-target]')) {
@@ -259,10 +263,13 @@ export function mountClusterSandboxPage(
       import('@malsuryc/sandbox/ui/styles.css'),
     ])
       .then(async ([{ mountSandbox }]) => {
-        if (disposed || token !== mountSeq) return
-        mountSlot.replaceChildren(mountRoot)
+        if (disposed || token !== mountSeq) {
+          localRoot.remove()
+          return
+        }
+        mountSlot.replaceChildren(localRoot)
         const mounted = await mountSandbox(
-          mountRoot,
+          localRoot,
           activeMissionSpec && activeMissionId !== null
             ? {
                 chrome: 'embedded',
@@ -271,7 +278,7 @@ export function mountClusterSandboxPage(
                 mission: activeMissionSpec,
                 storageKeyPrefix: storagePrefix,
                 onComplete(evaluation) {
-                  if (disposed) return
+                  if (disposed || token !== mountSeq) return
                   game.store.complete(activeMissionId, [...activeCards])
                   syncGuidedStatus(`${evaluation.summary} Atlas cards marked practiced.`)
                 },
@@ -287,7 +294,7 @@ export function mountClusterSandboxPage(
         )
         if (disposed || token !== mountSeq) {
           mounted.dispose()
-          mountRoot.remove()
+          localRoot.remove()
           return
         }
         handle = mounted
@@ -304,7 +311,7 @@ export function mountClusterSandboxPage(
     const btn = (event.target as Element).closest<HTMLButtonElement>('[data-sandbox-target]')
     if (!btn) return
     const next = btn.dataset.sandboxTarget === 'asc-hpc' ? 'asc-hpc' : 'hpc4'
-    if (next === activeTarget) return
+    if (next === activeTarget && handle) return
     activeTarget = next
     writeSavedClusterTarget(next)
     launchTarget(next)
@@ -321,7 +328,10 @@ export function mountClusterSandboxPage(
         handle.dispose()
         handle = null
       }
-      mountRoot.remove()
+      if (activeRoot) {
+        activeRoot.remove()
+        activeRoot = null
+      }
     },
   }
 }

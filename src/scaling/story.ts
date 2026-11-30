@@ -398,14 +398,14 @@ export function evaluateScalingStep(
         body: 'V100 (sm_70) has 1:2 FP64 (7.84 TF) and FP16 Tensor Cores (5-bit exponent -> needs GradScaler), with zero native BF16. Porting to HPC4 A30 (Ampere sm_80) unlocks native BF16 & TF32.',
         panel: {
           label: 'Architecture-aware mixed precision',
-          command: 'dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16',
+          command: 'dtype = torch.bfloat16 if torch.cuda.is_bf16_supported(including_emulation=False) else torch.float16',
           lines: [
             { text: 'asc-hpc V100 (sm_70): FP64 = 7.8 TF | FP16 AMP + GradScaler | BF16 emulated!', tone: 'amber' },
             { text: 'HPC4 A30     (sm_80): FP64 = 5.2 TF | Native BF16 + TF32 Tensor Cores', tone: 'green' },
           ],
         },
         changes: [
-          { kind: 'add', text: 'Guarded mixed-precision dtype with torch.cuda.is_bf16_supported()' },
+          { kind: 'add', text: 'Guarded native BF16 dtype with torch.cuda.is_bf16_supported(including_emulation=False)' },
           { kind: 'change', text: 'Avoided silent slow BF16 emulation on Volta sm_70 while staying A30-ready' },
         ],
         hud: [
@@ -418,9 +418,9 @@ export function evaluateScalingStep(
             tone: 'blue',
             badge: 'AMP DTYPE',
             rows: compact
-              ? [{ kind: 'code', text: 'is_bf16_supported()', tone: 'blue' }]
+              ? [{ kind: 'code', text: 'bf16(emulation=False)', tone: 'blue' }]
               : [
-                  { kind: 'code', text: 'Check sm_70 vs sm_80 capabilities', tone: 'blue' },
+                  { kind: 'code', text: 'is_bf16_supported(False)', tone: 'blue' },
                   { kind: 'code', text: 'Verify residual vs FP64/FP32 ref', tone: 'slate' },
                 ],
           },
@@ -620,5 +620,6 @@ export const scalingStageSpec: SchematicStageSpec<ScalingEntity, ScalingWire, ne
   compactSize: { w: 380, h: 468 },
   entities: scalingEntities,
   wires: scalingWires,
+  maxPackets: ['m1', 'w1'],
   evaluate: evaluateScalingStep,
 }

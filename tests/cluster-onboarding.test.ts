@@ -236,8 +236,10 @@ test('asc-hpc V100 onboarding preset enforces PHB topo probe, /shared hygiene, a
   assert.match(nvlinkProbe.stdout, /all links are inActive/)
   assert.equal((await session.evaluateMission())!.checkpoints[1]?.passed, true)
 
-  // Negative control: duplicating .cfg into /home/asc01 fails /shared hygiene
-  await session.run('cp /shared/datasets/w02_stencil.cfg /home/asc01/onboarding/copied.cfg')
+  // Negative control: duplicating shared dataset content under any filename (even .txt) fails /shared hygiene,
+  // while an unrelated .cfg user config in /home/asc01 remains allowed.
+  await session.run('cp /shared/datasets/w02_stencil.cfg /home/asc01/onboarding/backup.txt')
+  await session.writeFile('/home/asc01/onboarding/editor_prefs.cfg', 'tabstop=2\nexpandtab=true\n')
   await session.writeFile(
     '/home/asc01/onboarding/first_v100.sbatch',
     `#!/bin/bash
@@ -260,8 +262,8 @@ vec_bench --n 4096 >> "$REPORT"
   )
   assert.equal((await session.evaluateMission())!.checkpoints[2]?.passed, false)
 
-  // Remove the duplicate /home copy and submit the <=30m batch burst
-  await session.run('rm /home/asc01/onboarding/copied.cfg')
+  // Remove the duplicate /home copy while keeping editor_prefs.cfg, then submit the <=30m batch burst
+  await session.run('rm /home/asc01/onboarding/backup.txt')
   assert.equal((await session.evaluateMission())!.checkpoints[2]?.passed, true)
 
   const submit = await session.run('sbatch first_v100.sbatch')

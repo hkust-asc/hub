@@ -341,7 +341,7 @@ export const ascHpcOnboardingMission: MissionSpec = {
     {
       id: 'shared-hygiene',
       label: 'Keep /shared dataset in-place (zero /home duplication)',
-      detail: 'Read `/shared/datasets/w02_stencil.cfg` directly without copying `.cfg` datasets into `/home/asc01`.',
+      detail: 'Read `/shared/datasets/w02_stencil.cfg` directly without copying its dataset contents into `/home/asc01`.',
     },
     {
       id: 'verified-v100-batch',
@@ -376,10 +376,22 @@ export const ascHpcOnboardingMission: MissionSpec = {
           (job.stdoutPath === '(srun)' && job.state === 'CD' && job.exitCode === 0)),
     )
 
+    const sharedDatasetRaw = ((await state.readFile('/shared/datasets/w02_stencil.cfg')) ?? '').trim()
     const homeEntries = await state.listTree('/home/asc01')
-    const duplicatedDataset = homeEntries.some(
-      e => e.kind === 'file' && e.path.endsWith('.cfg'),
-    )
+    let duplicatedDataset = false
+    for (const entry of homeEntries) {
+      if (entry.kind !== 'file') continue
+      const content = ((await state.readFile(entry.path)) ?? '').trim()
+      if (
+        (sharedDatasetRaw.length > 0 && content === sharedDatasetRaw) ||
+        (content.includes('grid_nx=4096') &&
+          content.includes('grid_ny=4096') &&
+          content.includes('shared_pool_free_gib=144'))
+      ) {
+        duplicatedDataset = true
+        break
+      }
+    }
     const scriptText = (await state.readFile('/home/asc01/onboarding/first_v100.sbatch')) ?? ''
     const referencesSharedInPlace =
       scriptText.includes('/shared/datasets/w02_stencil.cfg') && !duplicatedDataset
