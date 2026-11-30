@@ -912,7 +912,22 @@ async function cmdDrive(
       const layoutMatrix: Array<{ route: string; width: number; scrollWidth: number; innerWidth: number; overflowPx: number }> = []
 
       for (const route of routes) {
-        await cdp.send('Page.navigate', { url: `${meta.url}/${route}` })
+        if (route.startsWith('#lesson/')) {
+          // Seed a realistic long Think Back / returnLink label via real [data-route] click
+          await cdp.send('Page.navigate', { url: `${meta.url}/#weeks/asc27-memory-numa` })
+          await cdp.waitFor(`document.querySelector('#platform-view [data-week-lesson]') !== null`)
+          await cdp.evalJson(`
+            const link = document.createElement('a');
+            link.href = ${JSON.stringify(route)};
+            link.dataset.route = ${JSON.stringify(route)};
+            document.getElementById('app').appendChild(link);
+            link.click();
+            link.remove();
+          `)
+          await cdp.waitFor(`location.hash === ${JSON.stringify(route)} && document.querySelector('.stage-workbench') !== null`)
+        } else {
+          await cdp.send('Page.navigate', { url: `${meta.url}/${route}` })
+        }
         if (route.startsWith('#lesson/')) {
           await cdp.waitFor(`document.querySelector('.stage-workbench') !== null`)
         } else if (route === '#practice/kernels' || route === '#practice/kernel-roofline' || route === '#kernels') {
@@ -946,16 +961,23 @@ async function cmdDrive(
             mobile: width < 768,
           })
           await sleep(80)
-          const metrics = await cdp.evalJson<{ scrollWidth: number; innerWidth: number }>(`
+          const metrics = await cdp.evalJson<{ scrollWidth: number; innerWidth: number; railOverflowPx: number }>(`
+            const rail = document.querySelector('.stage-rail')?.getBoundingClientRect();
+            const actions = document.querySelector('.stage-rail-actions')?.getBoundingClientRect();
+            const railOverflowPx = rail && actions ? Math.max(0, Math.round(actions.right - rail.right)) : 0;
             return {
               scrollWidth: document.documentElement.scrollWidth,
               innerWidth: window.innerWidth,
+              railOverflowPx,
             };
           `)
           const overflowPx = Math.max(0, metrics.scrollWidth - metrics.innerWidth)
-          layoutMatrix.push({ route, width, ...metrics, overflowPx })
+          layoutMatrix.push({ route, width, scrollWidth: metrics.scrollWidth, innerWidth: metrics.innerWidth, overflowPx })
           if (overflowPx > 1) {
             throw new Error(`Horizontal overflow (${overflowPx}px) on ${route} at ${width}px viewport`)
+          }
+          if (metrics.railOverflowPx > 1) {
+            throw new Error(`Stage rail actions overflowed rail by ${metrics.railOverflowPx}px on ${route} at ${width}px viewport`)
           }
           if (route === '#lesson/host-to-gpu' && (width === 390 || width === 1440)) {
             await cdp.screenshot(recordArtifact(`05-layout-stage-${width}w.png`))

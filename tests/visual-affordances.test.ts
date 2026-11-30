@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { getEntry, parseRoute } from '../src/catalog.ts'
 import type { LessonId } from '../src/catalog.ts'
 import { cacheStageSpec, cacheSteps } from '../src/cache-lines/story.ts'
+import { tilingStageSpec, tilingSteps } from '../src/cache-tiling/story.ts'
 import { jobStageSpec, jobSteps } from '../src/first-job/story.ts'
 import { createLayout } from '../src/layout.ts'
 import { fsStageSpec, fsSteps } from '../src/linux-fs/story.ts'
@@ -28,6 +30,7 @@ const allLessons: readonly LessonId[] = [
   'host-to-gpu',
   'cache-lines',
   'numa-first-touch',
+  'cache-tiling',
 ]
 
 test('stage rail navigation labels next steps and replaces final-step dead ends with valid continuations', () => {
@@ -102,6 +105,7 @@ test('spotlight halos stay strictly inside SVG viewBox bounds across every scena
     { spec: moduleStageSpec, steps: moduleSteps.length, variants: ['default'] },
     { spec: cacheStageSpec, steps: cacheSteps.length, variants: ['ijk', 'ikj'] },
     { spec: numaStageSpec, steps: numaSteps.length, variants: ['serial', 'parallel'] },
+    { spec: tilingStageSpec, steps: tilingSteps.length, variants: ['unblocked', 'tiled'] },
   ] as const
 
   for (const { spec, steps, variants } of suites) {
@@ -265,3 +269,12 @@ test('concept sheets expose domain-scoped Prev/Next strips and Week views advanc
   assert.match(doneTrack, /data-week-concept="cache-locality"[\s\S]*Practiced ✓/)
   assert.match(doneTrack, /data-week-concept="hardware"[\s\S]*Practiced ✓/)
 })
+
+test('stage rail and transport grids bound intrinsic min-content widths so long return or continuation labels never push Next out of bounds', () => {
+  const stageCss = readFileSync(new URL('../src/stage/stage.css', import.meta.url), 'utf8')
+  assert.match(stageCss, /\.stage-transport-bar\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+  assert.match(stageCss, /\.stage-rail-footer\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+  assert.match(stageCss, /\.stage-rail-return\s*\{[^}]*flex:\s*0\s+1\s+auto;[^}]*min-width:\s*0;[^}]*max-width:\s*42%/)
+  assert.match(stageCss, /\.stage-rail-next\s*\{[^}]*flex:\s*1\s+1\s+0%;[^}]*min-width:\s*0/)
+})
+
