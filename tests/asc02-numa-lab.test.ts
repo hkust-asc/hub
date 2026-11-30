@@ -112,8 +112,11 @@ test('asc02-numa-roofline mission enforces dual-socket srun, numactl + perf stat
   await session.run('lscpu && numactl --hardware')
   assert.equal((await session.evaluateMission())!.checkpoints[0]?.passed, true)
 
-  // Checkpoint 2 requires perf stat wrapping the remote NUMA stencil invocation itself (not a separate local perf stat + unprofiled remote run)
+  // Checkpoint 2 requires perf stat wrapping the remote NUMA stencil invocation itself (not a separate local perf stat + unprofiled remote run, nor an outer remote binding overridden to local)
+  await session.run('numactl --cpunodebind=9007199254740992-9007199254740992 --hardware')
+  await session.run('numactl --cpunodebind=0-999999999 --hardware')
   await session.run('perf stat -e LLC-load-misses numactl --cpunodebind=0 --membind=0 ./stencil 4096')
+  await session.run('numactl --cpunodebind=0 --membind=1 perf stat -e LLC-load-misses numactl --membind=0 ./stencil 4096')
   await session.run('numactl --cpunodebind=0 --membind=1 ./stencil 4096')
   assert.equal((await session.evaluateMission())!.checkpoints[1]?.passed, false)
 
@@ -125,17 +128,21 @@ test('asc02-numa-roofline mission enforces dual-socket srun, numactl + perf stat
   assert.match(remotePerf.stderr, /LLC-load-misses/)
   assert.equal((await session.evaluateMission())!.checkpoints[1]?.passed, true)
 
-  // Reverse wrapper order (numactl ... perf stat ...) via one-shot srun also passes Checkpoint 2
-  const altSession = new SandboxSession({
-    mission: asc02NumaRooflineMission,
-    slurmDelaysMs: { pending: 0, run: 0 },
-  })
-  await altSession.ready()
-  const altRemotePerf = await altSession.run(
+  // Reverse wrapper order and split outer/inner numactl chains also pass Checkpoint 2
+  for (const cmd of [
     'srun -p cpu -c 64 numactl --cpunodebind=0 --membind=1 perf stat -e LLC-load-misses ./stencil 4096',
-  )
-  assert.equal(altRemotePerf.exitCode, 0)
-  assert.equal((await altSession.evaluateMission())!.checkpoints[1]?.passed, true)
+    'srun -p cpu -c 64 numactl --cpunodebind=0 perf stat -e LLC-load-misses numactl --membind=1 ./stencil 4096',
+    'srun -p cpu -c 64 numactl --membind=0 perf stat -e LLC-load-misses numactl --cpunodebind=1 ./stencil 4096',
+  ]) {
+    const altSession = new SandboxSession({
+      mission: asc02NumaRooflineMission,
+      slurmDelaysMs: { pending: 0, run: 0 },
+    })
+    await altSession.ready()
+    const altRes = await altSession.run(cmd)
+    assert.equal(altRes.exitCode, 0, `${cmd}: ${altRes.stderr}`)
+    assert.equal((await altSession.evaluateMission())!.checkpoints[1]?.passed, true, cmd)
+  }
 
   await session.run('exit')
   assert.equal(session.host, 'login01')

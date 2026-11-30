@@ -54,6 +54,8 @@ function stripEnvPrefix(tokens: string[]): void {
   }
 }
 
+const MAX_NUMA_NODE_ID = 63
+
 function parseSimpleNodeSet(raw: string | undefined): number[] | null {
   if (!raw) return null
   const trimmed = raw.trim()
@@ -66,10 +68,19 @@ function parseSimpleNodeSet(raw: string | undefined): number[] | null {
     if (range) {
       const lo = Number.parseInt(range[1]!, 10)
       const hi = Number.parseInt(range[2]!, 10)
-      if (lo > hi) return null
+      if (
+        !Number.isSafeInteger(lo) ||
+        !Number.isSafeInteger(hi) ||
+        lo > hi ||
+        hi > MAX_NUMA_NODE_ID
+      ) {
+        return null
+      }
       for (let n = lo; n <= hi; n++) out.add(n)
     } else if (/^\d+$/.test(seg)) {
-      out.add(Number.parseInt(seg, 10))
+      const n = Number.parseInt(seg, 10)
+      if (!Number.isSafeInteger(n) || n > MAX_NUMA_NODE_ID) return null
+      out.add(n)
     } else {
       return null
     }
@@ -77,32 +88,97 @@ function parseSimpleNodeSet(raw: string | undefined): number[] | null {
   return out.size ? [...out] : null
 }
 
-function isRemoteNumactlLayer(argv: readonly string[]): boolean {
-  if (argv[0] !== 'numactl') return false
-  let cpuRaw: string | undefined
-  let memRaw: string | undefined
-  for (let i = 1; i < argv.length; i++) {
+interface ParsedNumactlLayer {
+  readonly hardware: boolean
+  readonly show: boolean
+  readonly help: boolean
+  readonly cpuBind?: string
+  readonly memBind?: string
+  readonly interleave?: string
+  readonly localAlloc: boolean
+  readonly restIndex: number
+}
+
+function parseNumactlLayer(argv: readonly string[]): ParsedNumactlLayer {
+  let hardware = false
+  let show = false
+  let help = false
+  let cpuBind: string | undefined
+  let memBind: string | undefined
+  let interleave: string | undefined
+  let localAlloc = false
+  let i = 1
+
+  while (i < argv.length) {
     const a = argv[i]!
-    if (a === '--' || !a.startsWith('-')) break
-    if ((a === '-N' || a === '--cpunodebind') && argv[i + 1]) {
-      cpuRaw = argv[++i]
-    } else if (a.startsWith('--cpunodebind=')) {
-      cpuRaw = a.slice('--cpunodebind='.length)
-    } else if ((a === '-m' || a === '--membind') && argv[i + 1]) {
-      memRaw = argv[++i]
-    } else if (a.startsWith('--membind=')) {
-      memRaw = a.slice('--membind='.length)
-    } else if ((a === '-i' || a === '--interleave') && argv[i + 1]) {
+    if (a === '--') {
       i++
-      memRaw = undefined
-    } else if (a.startsWith('--interleave=')) {
-      memRaw = undefined
+      break
+    }
+    if (!a.startsWith('-')) break
+    if (a === '--hardware' || a === '-H') {
+      hardware = true
+      i++
+    } else if (a === '--show' || a === '-s') {
+      show = true
+      i++
+    } else if (a === '--help' || a === '-h') {
+      help = true
+      i++
     } else if (a === '-l' || a === '--localalloc') {
-      memRaw = undefined
+      localAlloc = true
+      i++
+    } else if (a === '-N' || a === '--cpunodebind') {
+      cpuBind = argv[i + 1]
+      i += 2
+    } else if (a.startsWith('--cpunodebind=')) {
+      cpuBind = a.slice('--cpunodebind='.length)
+      i++
+    } else if (a === '-m' || a === '--membind') {
+      memBind = argv[i + 1]
+      i += 2
+    } else if (a.startsWith('--membind=')) {
+      memBind = a.slice('--membind='.length)
+      i++
+    } else if (a === '-i' || a === '--interleave') {
+      interleave = argv[i + 1]
+      i += 2
+    } else if (a.startsWith('--interleave=')) {
+      interleave = a.slice('--interleave='.length)
+      i++
+    } else {
+      i++
     }
   }
-  const cpuNodes = parseSimpleNodeSet(cpuRaw)
-  const memNodes = parseSimpleNodeSet(memRaw)
+
+  return {
+    hardware,
+    show,
+    help,
+    cpuBind,
+    memBind,
+    interleave,
+    localAlloc,
+    restIndex: Math.min(i, argv.length),
+  }
+}
+
+function hasRemoteNumactlBinding(chain: readonly (readonly string[])[]): boolean {
+  let effectiveCpuRaw: string | undefined
+  let effectiveMemRaw: string | undefined
+
+  for (const argv of chain) {
+    if (argv[0] !== 'numactl') continue
+    const parsed = parseNumactlLayer(argv)
+    if (parsed.hardware || parsed.show || parsed.help) return false
+    if (parsed.cpuBind !== undefined) effectiveCpuRaw = parsed.cpuBind
+    if (parsed.memBind !== undefined) effectiveMemRaw = parsed.memBind
+    if (parsed.interleave !== undefined) effectiveMemRaw = parsed.interleave
+    if (parsed.localAlloc) effectiveMemRaw = undefined
+  }
+
+  const cpuNodes = parseSimpleNodeSet(effectiveCpuRaw)
+  const memNodes = parseSimpleNodeSet(effectiveMemRaw)
   if (!cpuNodes || !memNodes) return false
   return memNodes.every(m => !cpuNodes.includes(m))
 }
@@ -172,21 +248,9 @@ function unwrapExecChain(argv: readonly string[]): string[][] {
       continue
     }
     if (head === 'numactl') {
-      let i = 1
-      while (i < cur.length) {
-        const a = cur[i]!
-        if (a === '--') {
-          i++
-          break
-        }
-        if (!a.startsWith('-')) break
-        if (a === '-N' || a === '--cpunodebind' || a === '-m' || a === '--membind' || a === '-i' || a === '--interleave') {
-          i += 2
-        } else {
-          i += 1
-        }
-      }
-      cur = cur.slice(i)
+      const parsed = parseNumactlLayer(cur)
+      if (parsed.hardware || parsed.show || parsed.help) break
+      cur = cur.slice(parsed.restIndex)
       stripEnvPrefix(cur)
       continue
     }
@@ -290,23 +354,21 @@ export const asc02NumaRooflineMission: MissionSpec = {
           if (onDualNode && inner[0] === 'lscpu') {
             sawComputeLscpu = true
           }
-          if (
-            onDualNode &&
-            inner[0] === 'numactl' &&
-            (inner.includes('--hardware') || inner.includes('-H'))
-          ) {
-            sawComputeNumaHw = true
+          if (onDualNode && inner[0] === 'numactl') {
+            const parsed = parseNumactlLayer(inner)
+            if (!parsed.help && parsed.hardware) {
+              sawComputeNumaHw = true
+            }
           }
         }
         const hasPerfLayer = chain.some(inner => inner[0] === 'perf' && inner[1] === 'stat')
-        const hasRemoteNumactl = chain.some(isRemoteNumactlLayer)
         const leafBin = chain.at(-1)?.[0]?.split('/').at(-1)
         if (
           onDualNode &&
           !chain.some(inner => inner.some(isHelp)) &&
           hasPerfLayer &&
-          hasRemoteNumactl &&
-          leafBin === 'stencil'
+          leafBin === 'stencil' &&
+          hasRemoteNumactlBinding(chain)
         ) {
           sawRemotePerfStencil = true
         }
