@@ -19,7 +19,7 @@ import { evaluateModuleStep, moduleStageSpec, moduleSteps } from '../src/module-
 import { evaluateNumaFrame, numaStageSpec, numaSteps } from '../src/numa-first-touch/story.ts'
 import { evaluateSshStep, sshStageSpec, sshSteps } from '../src/ssh-tmux/story.ts'
 import { evaluateStreamStep, streamStageSpec, streamSteps } from '../src/streams/story.ts'
-import { planCameraViewBox, validateStageSpec } from '../src/stage/layout.ts'
+import { planCameraViewBox, resolveEntityWorldBoxes, resolveWireRoute, validateStageSpec } from '../src/stage/layout.ts'
 import { createInitialRunnerState, reduceRunnerState } from '../src/stage/runner.ts'
 
 test('a local H2D path does not cross the inter-socket link', () => {
@@ -138,8 +138,28 @@ test('numa-first-touch scenario contrasts serial Core 0 page trap and UPI stalls
   const remoteProbe = evaluateNumaFrame(2, 1, 'serial', true)
   const localProbe = evaluateNumaFrame(2, 1, 'parallel', true)
   assert.equal(remoteProbe.wires['upi-1-to-0'].visible, true)
+  assert.deepEqual(remoteProbe.wires['upi-1-to-0'].toOverride, { id: 'cores0', port: 's' })
   assert.equal(localProbe.wires['local-0'].visible, true)
   assert.equal(localProbe.wires['upi-1-to-0'].visible, false)
+
+  // Every wire segment across wide and compact modes stays strictly orthogonal (zero diagonals or card-crossing drops)
+  for (const mode of ['wide', 'compact'] as const) {
+    const boxes = resolveEntityWorldBoxes(numaStageSpec.entities, mode)
+    for (let step = 0; step < numaSteps.length; step++) {
+      const frame = evaluateNumaFrame(step, 1, 'serial', mode === 'compact')
+      for (const wire of numaStageSpec.wires) {
+        const route = resolveWireRoute(wire, boxes, mode, frame.wires[wire.id])
+        for (let i = 0; i < route.points.length - 1; i++) {
+          const a = route.points[i]!
+          const b = route.points[i + 1]!
+          assert.ok(
+            a.x === b.x || a.y === b.y,
+            `Expected orthogonal segment for ${wire.id} [${mode}/step ${step}]: (${a.x},${a.y}) -> (${b.x},${b.y})`,
+          )
+        }
+      }
+    }
+  }
 })
 
 test('cache-lines scenario contrasts stride-N column misses (ijk) against unit-stride L1 reuse (ikj)', () => {

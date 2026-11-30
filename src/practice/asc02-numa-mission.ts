@@ -45,9 +45,72 @@ const STREAM_WRAPPER = `#!/bin/bash
 exec stream "$@"
 `
 
+function stripEnvPrefix(tokens: string[]): void {
+  while (
+    tokens[0] === 'env' ||
+    (tokens[0] !== undefined && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0]))
+  ) {
+    tokens.shift()
+  }
+}
+
+function parseSimpleNodeSet(raw: string | undefined): number[] | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed === 'all') return null
+  const out = new Set<number>()
+  for (const part of trimmed.split(',')) {
+    const seg = part.trim()
+    if (!seg) continue
+    const range = /^(\d+)-(\d+)$/.exec(seg)
+    if (range) {
+      const lo = Number.parseInt(range[1]!, 10)
+      const hi = Number.parseInt(range[2]!, 10)
+      if (lo > hi) return null
+      for (let n = lo; n <= hi; n++) out.add(n)
+    } else if (/^\d+$/.test(seg)) {
+      out.add(Number.parseInt(seg, 10))
+    } else {
+      return null
+    }
+  }
+  return out.size ? [...out] : null
+}
+
+function isRemoteNumactlLayer(argv: readonly string[]): boolean {
+  if (argv[0] !== 'numactl') return false
+  let cpuRaw: string | undefined
+  let memRaw: string | undefined
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i]!
+    if (a === '--' || !a.startsWith('-')) break
+    if ((a === '-N' || a === '--cpunodebind') && argv[i + 1]) {
+      cpuRaw = argv[++i]
+    } else if (a.startsWith('--cpunodebind=')) {
+      cpuRaw = a.slice('--cpunodebind='.length)
+    } else if ((a === '-m' || a === '--membind') && argv[i + 1]) {
+      memRaw = argv[++i]
+    } else if (a.startsWith('--membind=')) {
+      memRaw = a.slice('--membind='.length)
+    } else if ((a === '-i' || a === '--interleave') && argv[i + 1]) {
+      i++
+      memRaw = undefined
+    } else if (a.startsWith('--interleave=')) {
+      memRaw = undefined
+    } else if (a === '-l' || a === '--localalloc') {
+      memRaw = undefined
+    }
+  }
+  const cpuNodes = parseSimpleNodeSet(cpuRaw)
+  const memNodes = parseSimpleNodeSet(memRaw)
+  if (!cpuNodes || !memNodes) return false
+  return memNodes.every(m => !cpuNodes.includes(m))
+}
+
 function unwrapExecChain(argv: readonly string[]): string[][] {
   const out: string[][] = []
   let cur = [...argv]
+  stripEnvPrefix(cur)
   while (cur.length > 0) {
     out.push(cur)
     const head = cur[0]!
@@ -86,7 +149,7 @@ function unwrapExecChain(argv: readonly string[]): string[][] {
         }
       }
       cur = cur.slice(i)
-      while (cur[0] && /^[A-Za-z_][A-Za-z0-9_]*=/.test(cur[0])) cur.shift()
+      stripEnvPrefix(cur)
       continue
     }
     if (head === 'perf' && cur[1] === 'stat') {
@@ -105,7 +168,7 @@ function unwrapExecChain(argv: readonly string[]): string[][] {
         }
       }
       cur = cur.slice(i)
-      while (cur[0] && /^[A-Za-z_][A-Za-z0-9_]*=/.test(cur[0])) cur.shift()
+      stripEnvPrefix(cur)
       continue
     }
     if (head === 'numactl') {
@@ -124,7 +187,7 @@ function unwrapExecChain(argv: readonly string[]): string[][] {
         }
       }
       cur = cur.slice(i)
-      while (cur[0] && /^[A-Za-z_][A-Za-z0-9_]*=/.test(cur[0])) cur.shift()
+      stripEnvPrefix(cur)
       continue
     }
     break
@@ -212,7 +275,7 @@ export const asc02NumaRooflineMission: MissionSpec = {
 
     let sawComputeLscpu = false
     let sawComputeNumaHw = false
-    let sawPerfStat = false
+    let sawRemotePerfStencil = false
 
     for (const rec of state.commands) {
       if (rec.exitCode !== 0) continue
@@ -221,7 +284,8 @@ export const asc02NumaRooflineMission: MissionSpec = {
           seg[0] === 'srun' &&
           !seg.some(isHelp)
         const onDualNode = dualHosts.has(rec.host) || viaSrunCompute
-        for (const inner of unwrapExecChain(seg)) {
+        const chain = unwrapExecChain(seg)
+        for (const inner of chain) {
           if (inner.some(isHelp)) continue
           if (onDualNode && inner[0] === 'lscpu') {
             sawComputeLscpu = true
@@ -233,9 +297,18 @@ export const asc02NumaRooflineMission: MissionSpec = {
           ) {
             sawComputeNumaHw = true
           }
-          if (onDualNode && inner[0] === 'perf' && inner[1] === 'stat') {
-            sawPerfStat = true
-          }
+        }
+        const hasPerfLayer = chain.some(inner => inner[0] === 'perf' && inner[1] === 'stat')
+        const hasRemoteNumactl = chain.some(isRemoteNumactlLayer)
+        const leafBin = chain.at(-1)?.[0]?.split('/').at(-1)
+        if (
+          onDualNode &&
+          !chain.some(inner => inner.some(isHelp)) &&
+          hasPerfLayer &&
+          hasRemoteNumactl &&
+          leafBin === 'stencil'
+        ) {
+          sawRemotePerfStencil = true
         }
       }
     }
@@ -244,9 +317,9 @@ export const asc02NumaRooflineMission: MissionSpec = {
 
     const runs = state.benchmarkRuns ?? []
     const hasRemoteRun = runs.some(
-      r => dualHosts.has(r.host) && r.bottleneck === 'remote NUMA hop',
+      r => dualHosts.has(r.host) && r.kernel === 'stencil' && r.bottleneck === 'remote NUMA hop',
     )
-    const diagnosedRemote = hasRemoteRun && sawPerfStat
+    const diagnosedRemote = hasRemoteRun && sawRemotePerfStencil
 
     const scratchReady = await state.isDirectory('/scratch/cadet/numa')
 

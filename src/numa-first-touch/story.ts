@@ -235,10 +235,8 @@ export const numaWires: readonly StageWireSpec<NumaWire, NumaEntity>[] = [
     from: { id: 'dram0', port: 'e' },
     to: { id: 'cores1', port: 'w' },
     compactVia: [
-      [366, 112],
-      [366, 191],
-      [14, 191],
-      [14, 304],
+      [281, 195],
+      [99, 195],
     ],
     part: {
       name: 'Cross-socket UPI hop · Node 0 DDR5 → Socket 1',
@@ -253,12 +251,12 @@ export const numaWires: readonly StageWireSpec<NumaWire, NumaEntity>[] = [
     from: { id: 'dram1', port: 'n' },
     to: { id: 'cores0', port: 'n' },
     wideVia: [
-      [785, 6],
-      [115, 6],
+      [790, 6],
+      [110, 6],
     ],
     compactVia: [
-      [281, 191],
-      [99, 191],
+      [281, 187],
+      [99, 187],
     ],
     part: {
       name: 'Forced remote NUMA read · Node 1 DDR5 → Socket 0',
@@ -314,8 +312,8 @@ export function evaluateNumaFrame(
       panel: {
         label: isParallel ? 'Parallel first-touch init (C + OpenMP)' : 'Serial init trap on Core 0',
         command: isParallel
-          ? '#pragma omp parallel for schedule(static)\nfor (size_t i = 0; i < N*N; i++) { u[i] = 1.0; u_next[i] = 0.0; }'
-          : 'double *u = malloc(bytes); // virtual only!\nfor (size_t i = 0; i < N*N; i++) u[i] = 1.0; // Core 0 faults all 268 MiB',
+          ? '#pragma omp parallel for schedule(static) /* each socket faults 50% */'
+          : 'double *u = malloc(bytes); for (size_t i = 0; i < N*N; i++) u[i] = 1.0;',
         lines: [
           {
             text: isParallel
@@ -515,7 +513,7 @@ export function evaluateNumaFrame(
         ...baseWires,
         'local-0': { visible: true, active: true, tone: isParallel ? 'green' : 'amber', drawProgress: prog },
         'local-1': { visible: isParallel, active: isParallel, tone: 'green', drawProgress: prog },
-        'upi-0-to-1': { visible: !isParallel, active: !isParallel, faultMark: !isParallel, tone: 'coral', drawProgress: prog },
+        'upi-0-to-1': { ...baseWires['upi-0-to-1'], visible: !isParallel, active: !isParallel, faultMark: !isParallel, tone: 'coral', drawProgress: prog },
       },
       packets: inFlight
         ? isParallel
@@ -635,7 +633,7 @@ export function evaluateNumaFrame(
       wires: {
         ...baseWires,
         'local-0': { visible: isLocalBind, active: isLocalBind, tone: 'amber', drawProgress: prog },
-        'upi-1-to-0': { visible: !isLocalBind, active: !isLocalBind, faultMark: !isLocalBind, tone: 'coral', drawProgress: prog },
+        'upi-1-to-0': { ...baseWires['upi-1-to-0'], visible: !isLocalBind, active: !isLocalBind, faultMark: !isLocalBind, tone: 'coral', drawProgress: prog },
       },
       packets: inFlight
         ? isLocalBind
@@ -658,8 +656,8 @@ export function evaluateNumaFrame(
       panel: {
         label: isParallel ? 'Production dual-socket fix (First-Touch + Pinning)' : 'Partial workarounds (interleave / unpinned drift)',
         command: isParallel
-          ? 'OMP_NUM_THREADS=64 OMP_PROC_BIND=close OMP_PLACES=cores \\\n  ./stencil --n 4096 --init parallel'
-          : 'numactl --interleave=all OMP_NUM_THREADS=64 ./stencil --n 4096 --init serial',
+          ? 'OMP_NUM_THREADS=64 OMP_PROC_BIND=close OMP_PLACES=cores ./stencil --n 4096 --init parallel'
+          : 'OMP_NUM_THREADS=64 numactl --interleave=all ./stencil --n 4096 --init serial',
         lines: [
           {
             text: isParallel
@@ -742,7 +740,7 @@ export function evaluateNumaFrame(
         ...baseWires,
         'local-0': { visible: true, active: true, tone: 'green', drawProgress: prog },
         'local-1': { visible: true, active: true, tone: 'green', drawProgress: prog },
-        'upi-0-to-1': { visible: !isParallel, active: !isParallel, dashed: true, tone: 'amber', drawProgress: prog },
+        'upi-0-to-1': { ...baseWires['upi-0-to-1'], visible: !isParallel, active: !isParallel, dashed: true, tone: 'amber', drawProgress: prog },
       },
       packets: inFlight
         ? [
@@ -769,7 +767,7 @@ export function evaluateNumaFrame(
     body: 'On the Roofline chart (R ≤ min(P_peak, B · I)), a 4096² 5-point stencil performs 6 FLOPs per 24 DRAM bytes (I = 0.25 FLOP/B, 33× left of Ridge Ib = 8.26). SIMD vector lanes cannot help until First-Touch + pinning raises the active memory slope B from 140 GB/s to 363 GB/s.',
     panel: {
       label: 'Roofline comparison at fixed I = 0.250 FLOP/B (Peak = 3072 GFLOP/s)',
-      command: 'OMP_NUM_THREADS=64 OMP_PROC_BIND=close stream && ./stencil --n 4096 --init parallel',
+      command: 'export OMP_NUM_THREADS=64 OMP_PROC_BIND=close && stream && ./stencil --n 4096 --init parallel',
       lines: [
         {
           text: isParallel
@@ -855,7 +853,7 @@ export function evaluateNumaFrame(
       ...baseWires,
       'local-0': { visible: true, active: true, tone: isParallel ? 'green' : 'amber', drawProgress: 1 },
       'local-1': { visible: isParallel, active: true, tone: 'green', drawProgress: 1 },
-      'upi-0-to-1': { visible: !isParallel, active: !isParallel, faultMark: !isParallel, tone: 'coral', drawProgress: 1 },
+      'upi-0-to-1': { ...baseWires['upi-0-to-1'], visible: !isParallel, active: !isParallel, faultMark: !isParallel, tone: 'coral', drawProgress: 1 },
     },
     packets: [],
     pins: [
