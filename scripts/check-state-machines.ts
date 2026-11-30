@@ -25,9 +25,10 @@ import { tilingSteps } from '../src/cache-tiling/story.ts'
 import { jobSteps } from '../src/first-job/story.ts'
 import { gpuSteps } from '../src/host-to-gpu/story.ts'
 import { fsSteps } from '../src/linux-fs/story.ts'
-import { clusterTopics, initialState, topics, updateState } from '../src/model.ts'
-import type { AppState, ClusterTopicId, TopicId } from '../src/model.ts'
+import { clusterTopics, initialState, topics, updateState, ascHpcTopics } from '../src/model.ts'
+import type { AppState, AscHpcTopicId, ClusterTopicId, TopicId } from '../src/model.ts'
 import { moduleSteps } from '../src/module-load/story.ts'
+import { multiGpuSteps } from '../src/multi-gpu/story.ts'
 import { numaSteps } from '../src/numa-first-touch/story.ts'
 import { codex, conceptForAward } from '../src/platform/codex.ts'
 import { missionLessons, practiceGroups, weeks } from '../src/platform/curriculum.ts'
@@ -52,6 +53,7 @@ import {
   KERNEL_ROOFLINE_TITLE,
 } from '../src/practice/kernel-arena-meta.ts'
 import { levels } from '../src/practice/engine/levels/index.ts'
+import { scalingSteps } from '../src/scaling/story.ts'
 import { scratchIoSteps } from '../src/scratch-io/story.ts'
 import { sshSteps } from '../src/ssh-tmux/story.ts'
 import { streamSteps } from '../src/streams/story.ts'
@@ -95,7 +97,7 @@ export const STATE_MACHINES: readonly StateMachineSpec[] = [
       'atlas-all (#atlas) & atlas-domains (#atlas/domains)',
       'domain-hub (#atlas/<category>)',
       'concept-sheet (#atlas/concept/<id>)',
-      'workbench-cluster (#cluster, #cluster/<topic>) & workbench-a30 (#a30, #a30/<topic>)',
+      'workbench-cluster (#cluster, #cluster/<topic>), workbench-asc-hpc (#asc-hpc, #asc-hpc/<topic>) & workbench-a30 (#a30, #a30/<topic>)',
       'lesson-stage (#lesson/<id>, #lesson/<id>/<step>) with idle | loading(token) | mounted(id)',
     ],
     events: [
@@ -238,11 +240,11 @@ export const STATE_MACHINES: readonly StateMachineSpec[] = [
       'src/stage/player.ts',
     ],
     states: [
-      'AppState: scene in {cluster, a30}, clusterSelected in ClusterTopicId, selected in TopicId, placement in {local, remote}, exploded: boolean',
+      'AppState: scene in {cluster, asc-hpc, a30}, clusterSelected in ClusterTopicId, ascSelected in AscHpcTopicId, selected in TopicId, placement in {local, remote}, exploded: boolean',
       'Overlay stack: switcher-modal (<dialog#switcher>) | mobile-drawer (.navigation-open) | entry-preview | stage-inspect(pinnedPart)',
     ],
     events: [
-      'updateState(select | cluster-select | browse | navigate | placement | explode | reset-view | reset)',
+      'updateState(select | cluster-select | asc-select | browse | navigate | placement | explode | reset-view | reset)',
       'openSwitcher (Ctrl+K) / toggleMobileDrawer',
       'Escape key dispatch across active overlay layers',
     ],
@@ -269,6 +271,8 @@ export const LESSON_STEP_COUNTS: Readonly<Record<LessonId, number>> = {
   'cache-lines': cacheSteps.length,
   'numa-first-touch': numaSteps.length,
   'cache-tiling': tilingSteps.length,
+  'multi-gpu': multiGpuSteps.length,
+  scaling: scalingSteps.length,
 }
 
 export type RouteNodeKind =
@@ -325,6 +329,11 @@ export function stateForRoute(parsed: ParsedRoute): AppState {
       const validTopic = parsed.nodeTopic && Object.hasOwn(topics, parsed.nodeTopic) ? parsed.nodeTopic : 'gpu'
       return updateState(initialState, { type: 'browse', scene: 'a30', topic: validTopic })
     }
+    if (parsed.scene === 'asc-hpc') {
+      const validAscTopic =
+        parsed.ascTopic && Object.hasOwn(ascHpcTopics, parsed.ascTopic) ? parsed.ascTopic : 'cn02'
+      return updateState(initialState, { type: 'browse', scene: 'asc-hpc', topic: validAscTopic })
+    }
     const validClusterTopic =
       parsed.clusterTopic && Object.hasOwn(clusterTopics, parsed.clusterTopic) ? parsed.clusterTopic : 'a30'
     return updateState(initialState, { type: 'browse', scene: 'cluster', topic: validClusterTopic })
@@ -352,8 +361,12 @@ export function canonicalizeParsedRoute(parsed: ParsedRoute, sceneState: AppStat
     case 'lesson':
       return parsed.step ? `#lesson/${parsed.lesson}/${parsed.step}` : `#lesson/${parsed.lesson}`
     case 'workbench': {
-      const subject = sceneState.scene === 'a30' ? sceneState.selected : sceneState.clusterSelected
-      const defaultSubject = sceneState.scene === 'a30' ? 'gpu' : 'a30'
+      const subject = sceneState.scene === 'a30'
+        ? sceneState.selected
+        : sceneState.scene === 'asc-hpc'
+          ? sceneState.ascSelected
+          : sceneState.clusterSelected
+      const defaultSubject = sceneState.scene === 'a30' ? 'gpu' : sceneState.scene === 'asc-hpc' ? 'cn02' : 'a30'
       return `#${sceneState.scene}${subject === defaultSubject ? '' : `/${subject}`}`
     }
   }
@@ -452,6 +465,13 @@ function isStrictValidHash(rawHash: string): { valid: boolean; reason?: string; 
     }
     return { valid: false, reason: `Unknown cluster topic in '${rawHash}'` }
   }
+  if (head === 'asc-hpc') {
+    if (segments.length === 1) return { valid: true, canonical: '#asc-hpc' }
+    if (segments.length === 2 && tail && Object.hasOwn(ascHpcTopics, tail)) {
+      return { valid: true, canonical: tail === 'cn02' ? '#asc-hpc' : `#asc-hpc/${tail}` }
+    }
+    return { valid: false, reason: `Unknown ASC-HPC topic in '${rawHash}'` }
+  }
   if (head === 'a30') {
     if (segments.length === 1) return { valid: true, canonical: '#a30' }
     if (segments.length === 2 && tail && Object.hasOwn(topics, tail)) {
@@ -528,6 +548,10 @@ export function buildLinkGraph(): LinkGraph {
   for (const topicId of Object.keys(clusterTopics) as ClusterTopicId[]) {
     const route = topicId === 'a30' ? '#cluster' : `#cluster/${topicId}`
     addNode(route, topicId === 'a30' ? 'scene' : 'workbench-topic', `Cluster · ${clusterTopics[topicId].name}`)
+  }
+  for (const topicId of Object.keys(ascHpcTopics) as AscHpcTopicId[]) {
+    const route = topicId === 'cn02' ? '#asc-hpc' : `#asc-hpc/${topicId}`
+    addNode(route, topicId === 'cn02' ? 'scene' : 'workbench-topic', `ASC-HPC · ${ascHpcTopics[topicId].name}`)
   }
   for (const topicId of Object.keys(topics) as TopicId[]) {
     const route = topicId === 'gpu' ? '#a30' : `#a30/${topicId}`
@@ -636,6 +660,7 @@ export function buildLinkGraph(): LinkGraph {
   addEdge('#practice/cluster-onboarding', '#lesson/module-load', 'src/practice/cluster-sandbox.ts:lesson(module-load)', 'content')
   addEdge('#practice/cluster-onboarding', '#lesson/scratch-io', 'src/practice/cluster-sandbox.ts:lesson(scratch-io)', 'content')
   addEdge('#practice/cluster-onboarding', '#weeks/ws26-02-cluster', 'src/practice/cluster-sandbox.ts:week(ws26-02-cluster)', 'content')
+  addEdge('#practice/cluster-onboarding', '#asc-hpc', 'src/practice/cluster-sandbox.ts:asc-hpc', 'content')
   for (const awardKey of CLUSTER_ONBOARDING_CARDS) {
     const conceptId = conceptForAward(awardKey)
     for (const href of extractHtmlRoutes(entryLink(conceptId))) {
@@ -659,6 +684,7 @@ export function buildLinkGraph(): LinkGraph {
   addEdge('#practice/sandbox', '#lesson/module-load', 'src/practice/cluster-sandbox.ts:lesson(module-load)', 'content')
   addEdge('#practice/sandbox', '#lesson/scratch-io', 'src/practice/cluster-sandbox.ts:lesson(scratch-io)', 'content')
   addEdge('#practice/sandbox', '#lesson/numa-first-touch', 'src/practice/cluster-sandbox.ts:lesson(numa-first-touch)', 'content')
+  addEdge('#practice/sandbox', '#asc-hpc', 'src/practice/cluster-sandbox.ts:asc-hpc', 'content')
   addEdge('#practice/sandbox', '#cluster', 'src/practice/cluster-sandbox.ts:cluster-map', 'content')
   addEdge('#practice/asc02-numa-roofline', '#practice/sandbox', 'src/practice/cluster-sandbox.ts:peer-link', 'content')
   addEdge('#practice/asc02-numa-roofline', '#lesson/numa-first-touch', 'src/practice/cluster-sandbox.ts:lesson(numa-first-touch)', 'content')
@@ -711,6 +737,9 @@ export function buildLinkGraph(): LinkGraph {
       for (const href of extractHtmlRoutes(entryLink(conceptId))) {
         addEdge(weekRoute, href, `src/platform/views.ts:week.concepts(${conceptId})`, 'content')
       }
+    }
+    for (const preflightLink of week.preflight?.links ?? []) {
+      addEdge(weekRoute, preflightLink.route, `src/platform/views.ts:week.preflight(${preflightLink.route})`, 'content')
     }
   }
 
@@ -777,6 +806,40 @@ export function buildLinkGraph(): LinkGraph {
     }
     if (topicId === 'a30') {
       addEdge(fromRoute, '#a30', 'src/main.ts:open-anatomy', 'content')
+    } else if (topicId === 'login' || topicId === 'slurm') {
+      addEdge(fromRoute, '#asc-hpc', 'src/main.ts:compare-asc-hpc', 'content')
+    }
+    const parsed = parseRoute(fromRoute)
+    const sceneState = stateForRoute(parsed)
+    const activeEntry = activeEntryForState(parsed, sceneState)
+    if (activeEntry) {
+      const linkedScenario = activeEntry.related
+        .map(id => getEntry(id))
+        .find((item): item is EntryDef => Boolean(item && item.kind === 'scenario'))
+      if (linkedScenario) {
+        const scenarioHref = routeForTarget(linkedScenario.target)
+        if (scenarioHref) addEdge(fromRoute, scenarioHref, `src/main.ts:inspector-scenario(${activeEntry.id})`, 'content')
+      }
+      if (activeEntry.kind === 'subject') {
+        addEdge(fromRoute, `#atlas/concept/${activeEntry.id}`, `src/main.ts:inspector-reference(${activeEntry.id})`, 'content')
+      }
+      for (const rel of activeEntry.related.map(id => getEntry(id)).filter((item): item is EntryDef => Boolean(item && item.kind !== 'planned')).slice(0, 4)) {
+        const relHref = routeForEntry(rel)
+        if (relHref) addEdge(fromRoute, relHref, `src/main.ts:related-strip(${activeEntry.id}->${rel.id})`, 'content')
+      }
+    }
+  }
+
+  const allAscRoutes = (Object.keys(ascHpcTopics) as AscHpcTopicId[]).map(t => (t === 'cn02' ? '#asc-hpc' : `#asc-hpc/${t}`))
+  for (const topicId of Object.keys(ascHpcTopics) as AscHpcTopicId[]) {
+    const fromRoute = topicId === 'cn02' ? '#asc-hpc' : `#asc-hpc/${topicId}`
+    for (const toRoute of allAscRoutes) {
+      if (fromRoute !== toRoute) addEdge(fromRoute, toRoute, 'src/main.ts:asc-subject-picker', 'in-place')
+    }
+    if (topicId === 'cn01' || topicId === 'cn02' || topicId === 'volta-power') {
+      addEdge(fromRoute, '#a30', 'src/main.ts:compare-hpc4-a30', 'content')
+    } else {
+      addEdge(fromRoute, '#cluster', 'src/main.ts:compare-hpc4-cluster', 'content')
     }
     const parsed = parseRoute(fromRoute)
     const sceneState = stateForRoute(parsed)
@@ -938,6 +1001,7 @@ export function verifyStateMachines(graph: LinkGraph = buildLinkGraph()): Verifi
     ['', '#atlas'],
     ['#atlas/all', '#atlas'],
     ['#cluster/a30', '#cluster'],
+    ['#asc-hpc/cn02', '#asc-hpc'],
     ['#a30/gpu', '#a30'],
     ['#scenario/gpu-copy', '#lesson/host-to-gpu'],
     ['#scenario/first-job', '#lesson/first-job'],

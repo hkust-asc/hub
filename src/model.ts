@@ -1,8 +1,9 @@
 export type TopicId = 'gpu' | 'cpu' | 'memory' | 'pcie' | 'numa' | 'nic' | 'slurm'
 export type Placement = 'local' | 'remote'
 export type LinkId = 'memory-local' | 'memory-remote' | 'socket-link' | 'pcie-link' | 'gpu-link'
-export type SceneId = 'cluster' | 'a30'
+export type SceneId = 'cluster' | 'a30' | 'asc-hpc'
 export type ClusterTopicId = 'login' | 'cpu-nodes' | 'a30' | 'rtx4090d' | 'other-gpus' | 'fabric' | 'storage' | 'slurm' | 'lmod' | 'spack'
+export type AscHpcTopicId = 'head' | 'cn01' | 'cn02' | 'volta-power' | 'storage' | 'slurm'
 
 export interface ClusterTopic {
   name: string
@@ -75,6 +76,99 @@ export const clusterTopics: Record<ClusterTopicId, ClusterTopic> = {
     description: 'Spack resolves software dependencies and manages builds and installations. Module files can expose those installations through Lmod. A build is not a necessary step every time a job runs.',
     takeaway: 'Spack installation and Lmod environment selection are related, but different operations.',
     properties: [['Manages', 'Packages and dependencies'], ['Produces', 'Installed software'], ['Job-time role', 'Use an existing installation']], icon: 'package', color: 'cpu',
+  },
+}
+
+export const ascHpcTopics: Record<AscHpcTopicId, ClusterTopic> = {
+  cn02: {
+    name: 'slurm-cn02 (SXM2 V100 node)',
+    subtitle: '2 × V100-SXM2-32GB on PCIe Gen3 ×8 risers (PHB, no NVLink)',
+    kind: 'Hardware',
+    description: 'Compute node 2 pairs 12 vCPUs and 24 GB host RAM with two higher-clocked (1530 MHz) 32 GB SXM2 Volta GPUs mounted on PCIe Gen3 ×8 risers. nvidia-smi -L reports SXM2, while nvidia-smi topo -m reveals PHB (6.59 GB/s peer copy) and nvlink -s reports inactive links.',
+    takeaway: 'Never infer interconnect speed from a GPU SKU name—always check nvidia-smi topo -m. --gres=gpu:v100_sxm2:1 delivers 7.84 TFLOP/s FP64 and 778 GB/s HBM2.',
+    properties: [
+      ['Host slice', '12 vCPU / 24 GB RAM'],
+      ['Accelerators', '2 × V100-SXM2 (32 GB · 1530 MHz)'],
+      ['Measured bus', 'PCIe Gen3 ×8 · 6.66 GB/s H2D · PHB'],
+      ['Slurm GRES', '--gres=gpu:v100_sxm2:1'],
+    ],
+    icon: 'microchip',
+    color: 'gpu',
+  },
+  cn01: {
+    name: 'slurm-cn01 (PCIe V100 node)',
+    subtitle: '2 × V100-PCIE-32GB · Asymmetric Gen3 ×4 vs. ×16 slots',
+    kind: 'Hardware',
+    description: 'Compute node 1 provides 12 vCPUs, 24 GB RAM, and two water-cooled 32 GB PCIe V100 GPUs (1380 MHz). Because Threadripper PCIe lanes bifurcate across devices, GPU 0 runs at Gen3 ×4 (3.35 GB/s pinned H2D) while GPU 1 runs at full Gen3 ×16 (13.12 GB/s pinned H2D).',
+    takeaway: 'In-HBM2 kernels run identically (~778 GB/s, 7.06 TFLOP/s FP64) on both cards, but H2D staging and GPU0↔GPU1 peer copies (3.29 GB/s) track the narrower ×4 link.',
+    properties: [
+      ['Host slice', '12 vCPU / 24 GB RAM'],
+      ['GPU 0 vs. GPU 1', 'Gen3 ×4 (3.35 GB/s) vs ×16 (13.12 GB/s)'],
+      ['In-GPU speed', '778 GB/s HBM2 · 7.06 TFLOP/s FP64'],
+      ['Slurm GRES', '--gres=gpu:v100_pcie:1'],
+    ],
+    icon: 'route',
+    color: 'gpu',
+  },
+  head: {
+    name: 'slurm-head (Login & controller)',
+    subtitle: '4 vCPU · 4 GB RAM · Zero GPUs',
+    kind: 'Hardware',
+    description: 'Every SSH session lands on slurm-head, a lightweight 4-vCPU, 4-GB entry node running slurmctld (Slurm 24.11 cons_tres) for 40 class accounts. Compiling large C++/CUDA trees or running Python workloads here starves everyone’s shell and scheduler.',
+    takeaway: 'Treat slurm-head exactly like HPC4 login nodes: edit scripts, inspect sinfo/squeue, and dispatch all compilation and benchmarks through sbatch or short srun jobs.',
+    properties: [
+      ['Capacity', '4 vCPU / 4 GB RAM (no GPU)'],
+      ['Scheduler', 'Slurm 24.11 (select/cons_tres)'],
+      ['Heavy builds / compute', 'Submit via sbatch / srun'],
+      ['HPC4 equivalent', 'HPC4 login entry nodes'],
+    ],
+    icon: 'terminal',
+    color: 'network',
+  },
+  'volta-power': {
+    name: 'Volta sm_70 & 150 W power cap',
+    subtitle: '7.06–7.84 TFLOP/s FP64 + 778 GB/s HBM2 under a 150 W cap',
+    kind: 'Concept',
+    description: 'Tesla V100 (Volta sm_70) delivers true 1:2 datacenter FP64 (measured 7.06 TFLOP/s at 108 W on cn01; 7.84 TFLOP/s at 148 W on cn02) and 1st-gen FP16 Tensor Cores, with no native BF16. Capping 250–300 W GPUs at 150 W leaves 778 GB/s HBM2 streams untouched while throttling dense Tensor/GEMM clocks.',
+    takeaway: 'Use V100 for true FP64 GEMM/HPL/HPCG and FP16 (+ GradScaler) AMP; switch to BF16 when porting to Ampere A30 on HPC4. The 150 W cap rehearses ASC 3–5 kW power tuning.',
+    properties: [
+      ['Architecture', 'NVIDIA Volta (sm_70 · 80 SMs)'],
+      ['Measured FP64', '7.06 TFLOP/s (cn01) · 7.84 TFLOP/s (cn02)'],
+      ['Measured HBM2', '778 GB/s D2D · 150 W cap (vs 250/300 W)'],
+      ['HPC4 A30 contrast', 'Ampere sm_80 adds BF16 & TF32'],
+    ],
+    icon: 'cpu',
+    color: 'cpu',
+  },
+  storage: {
+    name: 'Shared /home & /shared mounts',
+    subtitle: '458 GiB shared pool (~144 GiB free across 40 accounts)',
+    kind: 'Hardware',
+    description: 'All three nodes share one 458 GiB storage volume (~144 GiB free, ~3.6 GiB per student) mounted at /home/<user> and /shared. Ten students each downloading a 15 GB checkpoint into ~ fills the entire cluster disk; default 0755 homes also need chmod 700 ~ for privacy.',
+    takeaway: 'Run chmod 700 ~ once, read shared datasets/weights from /shared, and purge temporary shards promptly—the exact storage discipline required for HPC4 /home, /project, and /scratch.',
+    properties: [
+      ['Pool free space', '~144 GiB shared across 40 accounts'],
+      ['/home/<user>', 'chmod 700 ~ · scripts & small logs'],
+      ['/shared', 'Shared datasets & read-only caches'],
+      ['HPC4 mapping', '/home (backup) · /project · /scratch'],
+    ],
+    icon: 'hard-drive',
+    color: 'memory',
+  },
+  slurm: {
+    name: 'Slurm gpu partition & batch flow',
+    subtitle: 'cons_tres scheduling · 4 V100 GPUs for 40 accounts (MaxTime 2h)',
+    kind: 'Software',
+    description: 'Slurm (select/cons_tres) allocates individual V100 GPUs, cores, and RAM across cn01 and cn02 with a 2-hour walltime limit. Four idle interactive srun --pty shells still lock every GPU in the cluster, whereas 15–30 second sbatch jobs cycle dozens of student runs per minute.',
+    takeaway: 'Verify scripts in the Hub browser sandbox first, then submit short sbatch bursts with explicit --cpus-per-task, --mem, --gres, and --time.',
+    properties: [
+      ['Partition', 'gpu (cn01 + cn02 · cons_tres)'],
+      ['Max walltime', '02:00:00 (use 5–30m for drills)'],
+      ['Contention ratio', '40 accounts / 4 GPUs (batch > pty)'],
+      ['Data path', 'Control plane only, never data hop'],
+    ],
+    icon: 'calendar-check',
+    color: 'network',
   },
 }
 
@@ -174,6 +268,7 @@ export interface AppState {
   selected: TopicId
   scene: SceneId
   clusterSelected: ClusterTopicId
+  ascSelected: AscHpcTopicId
   placement: Placement
   exploded: boolean
 }
@@ -183,7 +278,9 @@ export type Action =
   | { type: 'navigate'; scene: SceneId }
   | { type: 'browse'; scene: 'cluster'; topic?: ClusterTopicId }
   | { type: 'browse'; scene: 'a30'; topic?: TopicId }
+  | { type: 'browse'; scene: 'asc-hpc'; topic?: AscHpcTopicId }
   | { type: 'cluster-select'; topic: ClusterTopicId }
+  | { type: 'asc-select'; topic: AscHpcTopicId }
   | { type: 'placement'; placement: Placement }
   | { type: 'explode' }
   | { type: 'reset-view' }
@@ -193,6 +290,7 @@ export const initialState: AppState = {
   selected: 'gpu',
   scene: 'cluster',
   clusterSelected: 'a30',
+  ascSelected: 'cn02',
   placement: 'local',
   exploded: false,
 }
@@ -204,11 +302,17 @@ export function updateState(state: AppState, action: Action): AppState {
     case 'navigate':
       return { ...state, scene: action.scene }
     case 'browse':
-      return action.scene === 'cluster'
-        ? { ...state, scene: 'cluster', clusterSelected: action.topic ?? 'a30' }
-        : { ...state, scene: 'a30', selected: action.topic ?? state.selected }
+      if (action.scene === 'cluster') {
+        return { ...state, scene: 'cluster', clusterSelected: action.topic ?? 'a30' }
+      }
+      if (action.scene === 'asc-hpc') {
+        return { ...state, scene: 'asc-hpc', ascSelected: action.topic ?? 'cn02' }
+      }
+      return { ...state, scene: 'a30', selected: action.topic ?? state.selected }
     case 'cluster-select':
       return { ...state, clusterSelected: action.topic }
+    case 'asc-select':
+      return { ...state, ascSelected: action.topic }
     case 'placement':
       return { ...state, placement: action.placement }
     case 'explode':
@@ -231,12 +335,80 @@ export function copyPath(direction: 'h2d' | 'd2h', placement: Placement): LinkId
   return direction === 'd2h' ? path.toReversed() : path
 }
 
+export interface HardwareProfile {
+  readonly id: SceneId
+  readonly profile: string
+  readonly referenceLabel: string
+  readonly viewLabel: string
+  readonly verified: string
+  readonly published: readonly string[]
+  readonly illustrative: readonly string[]
+}
+
+export const hardwareProfiles: Readonly<Record<SceneId, HardwareProfile>> = {
+  cluster: {
+    id: 'cluster',
+    profile: 'HPC4 / Cluster overview',
+    referenceLabel: 'HPC4 · Production reference',
+    viewLabel: 'Connectivity schematic',
+    verified: '2026-10-19',
+    published: [
+      'Distinct login, Intel/AMD CPU, A30, RTX 4090D, L20, and RTX 5880 Ada node families',
+      '200 Gbps RoCE internode fabric',
+      'Shared /home (14-day backup), /project (shared), and /scratch (60-day purge)',
+    ],
+    illustrative: [
+      'Cluster-family glyphs and connectivity, not an inventory or switch graph',
+      'Storage-network wiring and file-transfer timing are not modeled',
+    ],
+  },
+  a30: {
+    id: 'a30',
+    profile: 'HPC4 / A30 GPU node',
+    referenceLabel: 'HPC4 · A30 node profile',
+    viewLabel: 'Isometric anatomy',
+    verified: '2026-10-19',
+    published: [
+      '2 Intel Xeon Gold 6448Y sockets',
+      '4 NVIDIA A30 GPUs, 24 GB HBM2 each',
+      '512 GB DDR5 host memory',
+      '200 Gbps RoCE internode fabric',
+    ],
+    illustrative: [
+      'Component positions and memory-module counts',
+      'GPU / CPU / NIC affinity and PCIe wiring',
+      'Two socket-locality regions, not measured NUMA domains',
+      'Transfer timing and animated markers',
+    ],
+  },
+  'asc-hpc': {
+    id: 'asc-hpc',
+    profile: 'ASC teaching cluster (asc-hpc)',
+    referenceLabel: 'ASC-HPC · Measured 4× V100 profile',
+    viewLabel: 'Transfer profile schematic',
+    verified: '2026-11-30',
+    published: [
+      'slurm-head: 4 vCPU, 4 GiB RAM, 0 GPUs, Slurm 24.11.5 (select/cons_tres)',
+      'slurm-cn01: 12 vCPU, 23.5 GiB RAM, 2 × V100-PCIE-32GB (Gen3 ×4 3.35 GB/s & ×16 13.12 GB/s H2D, PHB 3.29 GB/s P2P, 7.06 TFLOP/s FP64)',
+      'slurm-cn02: 12 vCPU, 23.5 GiB RAM, 2 × V100-SXM2-32GB on Gen3 ×8 risers (6.66 GB/s H2D, PHB 6.59 GB/s P2P, NVLink inactive, 7.84 TFLOP/s FP64)',
+      '778 GB/s HBM2 D2D; 150 W software power cap per V100; 458 GiB shared /home & /shared pool (~144 GiB free across 40 accounts)',
+    ],
+    illustrative: [
+      'Logical node & GRES schematic; physical host containerization and LAN wiring are abstracted',
+      'Shared /home and /shared mount lines represent namespace visibility, not dedicated fabric cables',
+    ],
+  },
+}
+
 export const evidence = {
-  profile: 'HPC4 / A30 GPU node',
+  profile: hardwareProfiles.a30.profile,
   hardwareSource: 'https://itso.hkust.edu.hk/services/academic-teaching-support/high-performance-computing/hpc4',
   storageSource: 'https://itso.hkust.edu.hk/services/academic-teaching-support/high-performance-computing/hpc4/fileandstorage',
   handbook: 'https://hkust-hpc-docs.readthedocs.io/latest/',
-  verified: '2026-10-19',
-  published: ['2 Intel Xeon Gold 6448Y sockets', '4 NVIDIA A30 GPUs, 24 GB HBM2 each', '512 GB DDR5 host memory', '200 Gbps RoCE internode fabric'],
-  illustrative: ['Cluster-family glyphs and connectivity, not an inventory or switch graph', 'Storage-network wiring and file-transfer timing are not modeled', 'Component positions and memory-module counts', 'GPU / CPU / NIC affinity and PCIe wiring', 'Two socket-locality regions, not measured NUMA domains', 'Transfer timing and animated markers'],
+  verified: hardwareProfiles.a30.verified,
+  published: [...hardwareProfiles.a30.published],
+  illustrative: [
+    ...hardwareProfiles.cluster.illustrative,
+    ...hardwareProfiles.a30.illustrative,
+  ],
 }

@@ -37,6 +37,8 @@ const lessonReferences: Partial<Record<LessonId, string[]>> = {
   'cache-lines': ['cache-locality', 'host-memory', 'cpu-sockets'],
   'numa-first-touch': ['numa-locality', 'cache-locality', 'cpu-sockets', 'host-memory'],
   'cache-tiling': ['cache-locality', 'cpu-sockets', 'host-memory'],
+  'multi-gpu': ['roce-fabric', 'pcie-bus', 'gpu-device', 'slurm'],
+  scaling: ['gpu-device', 'cache-locality', 'hardware'],
 }
 
 export function conceptsForLesson(id: LessonId) {
@@ -75,6 +77,15 @@ const sandboxLessonLinks: Partial<Record<LessonId, readonly { route: string; lab
     { route: '#practice/kernel-roofline', label: 'Practice · GEMM Roofline Lab' },
     { route: '#practice/kernels', label: 'Kernel Arena' },
     { route: '#practice/asc02-numa-roofline', label: 'Practice · ASC02 NUMA & Roofline' },
+  ],
+  'multi-gpu': [
+    { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
+    { route: '#practice/ws26-cluster-rescue', label: 'Practice · Week 02 Cluster Rescue' },
+    { route: '#practice/sandbox', label: 'Cluster Sandbox' },
+  ],
+  scaling: [
+    { route: '#practice/kernel-roofline', label: 'Practice · GEMM Roofline Lab' },
+    { route: '#practice/kernels', label: 'Kernel Arena' },
   ],
 }
 

@@ -1,6 +1,14 @@
 import type { SandboxWorkbenchHandle } from '@malsuryc/sandbox/ui'
 import type { Game } from './engine/game.ts'
 import {
+  ASC_HPC_PLAYGROUND_FILES,
+  ASC_HPC_SANDBOX_STARTERS,
+  ascHpcCustomCommands,
+  ascHpcOnboardingMission,
+  ascHpcSandboxProfile,
+  type OnboardingClusterTarget,
+} from './asc-hpc-onboarding.ts'
+import {
   ASC02_NUMA_CARDS,
   ASC02_NUMA_MISSION_ID,
   asc02NumaRooflineMission,
@@ -25,6 +33,24 @@ export interface MountedClusterSandbox {
   dispose(): void
 }
 
+const TARGET_STORAGE_KEY = `${SANDBOX_STORAGE_PREFIX}:target`
+
+function readSavedClusterTarget(): OnboardingClusterTarget {
+  try {
+    return localStorage.getItem(TARGET_STORAGE_KEY) === 'asc-hpc' ? 'asc-hpc' : 'hpc4'
+  } catch {
+    return 'hpc4'
+  }
+}
+
+function writeSavedClusterTarget(target: OnboardingClusterTarget): void {
+  try {
+    localStorage.setItem(TARGET_STORAGE_KEY, target)
+  } catch {
+    // Ignore storage failures in restricted browsing contexts.
+  }
+}
+
 export function mountClusterSandboxPage(
   host: HTMLElement,
   mode: ClusterSandboxRoute,
@@ -34,13 +60,8 @@ export function mountClusterSandboxPage(
   const isWs26Rescue = mode === 'ws26-cluster-rescue'
   const isAsc02Numa = mode === 'asc02-numa-roofline'
   const isGuidedMission = isOnboarding || isWs26Rescue || isAsc02Numa
-  const activeMissionSpec = isOnboarding
-    ? clusterOnboardingMission
-    : isWs26Rescue
-      ? ws26ClusterRescueMission
-      : isAsc02Numa
-        ? asc02NumaRooflineMission
-        : null
+  const supportsTargetSwitch = isOnboarding || mode === 'sandbox'
+  let activeTarget: OnboardingClusterTarget = supportsTargetSwitch ? readSavedClusterTarget() : 'hpc4'
   const activeMissionId = isOnboarding
     ? CLUSTER_ONBOARDING_ID
     : isWs26Rescue
@@ -57,6 +78,7 @@ export function mountClusterSandboxPage(
         : []
 
   let disposed = false
+  let mountSeq = 0
   let handle: SandboxWorkbenchHandle | null = null
 
   const wrapper = document.createElement('section')
@@ -67,6 +89,13 @@ export function mountClusterSandboxPage(
     ? `<a class="mode-link" data-route="#practice/sandbox" href="#practice/sandbox">Open Cluster Sandbox →</a>`
     : `<a class="mode-link is-next-mission" data-route="#practice/cluster-onboarding" href="#practice/cluster-onboarding">Guided Onboarding Practice →</a>`
 
+  const targetSwitchHtml = supportsTargetSwitch
+    ? `<div class="segmented-pills" role="group" aria-label="Target cluster profile">
+        <button type="button" data-sandbox-target="hpc4" aria-pressed="${String(activeTarget === 'hpc4')}">HPC4 · A30</button>
+        <button type="button" data-sandbox-target="asc-hpc" aria-pressed="${String(activeTarget === 'asc-hpc')}">ASC-HPC · V100</button>
+      </div>`
+    : ''
+
   const contextStripHtml = isOnboarding
     ? `<div class="cluster-sandbox-bar" data-tone="green">
         <div class="cluster-sandbox-bar-links">
@@ -75,10 +104,12 @@ export function mountClusterSandboxPage(
           ${link('#lesson/module-load', 'Learn · Module Load & PATH')}
           ${link('#lesson/scratch-io', 'Learn · Storage I/O')}
           ${link('#weeks/ws26-02-cluster', 'Week 02 brief')}
+          ${link('#asc-hpc', 'Inspect · ASC V100 Cluster')}
           <span class="mission-ref-label">Cards:</span>
           ${CLUSTER_ONBOARDING_CARDS.map(key => entryLink(conceptForAward(key))).join('')}
         </div>
         <div class="cluster-sandbox-bar-actions">
+          ${targetSwitchHtml}
           <span class="status-pill" data-sandbox-status>Active practice</span>
           ${peerLink}
         </div>
@@ -150,17 +181,19 @@ export function mountClusterSandboxPage(
               ${link('#lesson/scratch-io', 'Learn · Storage I/O')}
               ${link('#lesson/numa-first-touch', 'Learn · First-Touch & NUMA')}
               ${link('#practice/kernels', 'Kernel Arena')}
+              ${link('#asc-hpc', 'Inspect · ASC V100 Cluster')}
               ${link('#cluster', 'Inspect · HPC4 Cluster Map')}
             </div>
             <div class="cluster-sandbox-bar-actions">
-              <span class="status-pill">Simulated HPC4 · Free Play</span>
+              ${targetSwitchHtml}
+              <span class="status-pill" data-freeplay-label>${activeTarget === 'asc-hpc' ? 'Simulated ASC-HPC · Free Play' : 'Simulated HPC4 · Free Play'}</span>
               ${peerLink}
             </div>
           </div>`
 
   wrapper.innerHTML = `${contextStripHtml}
     <div class="cluster-sandbox-mount" data-sandbox-mount>
-      <div class="lesson-loading" role="status">Loading simulated HPC4 cluster…</div>
+      <div class="lesson-loading" role="status">Loading simulated cluster…</div>
     </div>`
 
   const syncGuidedStatus = (outcomeText?: string) => {
@@ -188,52 +221,102 @@ export function mountClusterSandboxPage(
   host.replaceChildren(wrapper)
 
   const mountSlot = wrapper.querySelector<HTMLElement>('[data-sandbox-mount]')!
-  const mountRoot = document.createElement('div')
+  let mountRoot = document.createElement('div')
 
-  void Promise.all([
-    import('@malsuryc/sandbox/ui'),
-    import('@malsuryc/sandbox/ui/styles.css'),
-  ])
-    .then(async ([{ mountSandbox }]) => {
-      if (disposed) return
-      mountSlot.replaceChildren(mountRoot)
-      const mounted = await mountSandbox(
-        mountRoot,
-        activeMissionSpec && activeMissionId !== null
-          ? {
-              chrome: 'embedded',
-              mission: activeMissionSpec,
-              storageKeyPrefix: SANDBOX_STORAGE_PREFIX,
-              onComplete(evaluation) {
-                if (disposed) return
-                game.store.complete(activeMissionId, [...activeCards])
-                syncGuidedStatus(`${evaluation.summary} Atlas cards marked practiced.`)
+  const launchTarget = (target: OnboardingClusterTarget) => {
+    const token = ++mountSeq
+    if (handle) {
+      handle.dispose()
+      handle = null
+    }
+    mountRoot.remove()
+    mountRoot = document.createElement('div')
+    mountSlot.innerHTML = `<div class="lesson-loading" role="status">Loading simulated ${target === 'asc-hpc' ? 'ASC-HPC V100' : 'HPC4 A30'} cluster…</div>`
+
+    for (const btn of wrapper.querySelectorAll<HTMLButtonElement>('[data-sandbox-target]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.sandboxTarget === target))
+    }
+    const freeplayLabel = wrapper.querySelector<HTMLElement>('[data-freeplay-label]')
+    if (freeplayLabel) {
+      freeplayLabel.textContent =
+        target === 'asc-hpc' ? 'Simulated ASC-HPC · Free Play' : 'Simulated HPC4 · Free Play'
+    }
+
+    const useAsc = supportsTargetSwitch && target === 'asc-hpc'
+    const activeMissionSpec = isOnboarding
+      ? useAsc
+        ? ascHpcOnboardingMission
+        : clusterOnboardingMission
+      : isWs26Rescue
+        ? ws26ClusterRescueMission
+        : isAsc02Numa
+          ? asc02NumaRooflineMission
+          : null
+    const storagePrefix = useAsc ? `${SANDBOX_STORAGE_PREFIX}:asc-hpc` : SANDBOX_STORAGE_PREFIX
+
+    void Promise.all([
+      import('@malsuryc/sandbox/ui'),
+      import('@malsuryc/sandbox/ui/styles.css'),
+    ])
+      .then(async ([{ mountSandbox }]) => {
+        if (disposed || token !== mountSeq) return
+        mountSlot.replaceChildren(mountRoot)
+        const mounted = await mountSandbox(
+          mountRoot,
+          activeMissionSpec && activeMissionId !== null
+            ? {
+                chrome: 'embedded',
+                profile: useAsc ? ascHpcSandboxProfile : undefined,
+                customCommands: useAsc ? ascHpcCustomCommands : undefined,
+                mission: activeMissionSpec,
+                storageKeyPrefix: storagePrefix,
+                onComplete(evaluation) {
+                  if (disposed) return
+                  game.store.complete(activeMissionId, [...activeCards])
+                  syncGuidedStatus(`${evaluation.summary} Atlas cards marked practiced.`)
+                },
+              }
+            : {
+                chrome: 'embedded',
+                profile: useAsc ? ascHpcSandboxProfile : undefined,
+                customCommands: useAsc ? ascHpcCustomCommands : undefined,
+                seedFiles: useAsc ? ASC_HPC_PLAYGROUND_FILES : undefined,
+                playgroundStarters: useAsc ? ASC_HPC_SANDBOX_STARTERS : CLUSTER_SANDBOX_STARTERS,
+                storageKeyPrefix: storagePrefix,
               },
-            }
-          : {
-              chrome: 'embedded',
-              playgroundStarters: CLUSTER_SANDBOX_STARTERS,
-              storageKeyPrefix: SANDBOX_STORAGE_PREFIX,
-            },
-      )
-      if (disposed) {
-        mounted.dispose()
-        mountRoot.remove()
-        return
-      }
-      handle = mounted
-    })
-    .catch(error => {
-      console.error('Could not load @malsuryc/sandbox/ui', error)
-      if (!disposed) {
-        mountSlot.innerHTML = '<div class="mode-panel" data-tone="coral"><p>Could not load the cluster sandbox module. Reload the page to try again.</p></div>'
-      }
-    })
+        )
+        if (disposed || token !== mountSeq) {
+          mounted.dispose()
+          mountRoot.remove()
+          return
+        }
+        handle = mounted
+      })
+      .catch(error => {
+        console.error('Could not load @malsuryc/sandbox/ui', error)
+        if (!disposed && token === mountSeq) {
+          mountSlot.innerHTML = '<div class="mode-panel" data-tone="coral"><p>Could not load the cluster sandbox module. Reload the page to try again.</p></div>'
+        }
+      })
+  }
+
+  wrapper.addEventListener('click', event => {
+    const btn = (event.target as Element).closest<HTMLButtonElement>('[data-sandbox-target]')
+    if (!btn) return
+    const next = btn.dataset.sandboxTarget === 'asc-hpc' ? 'asc-hpc' : 'hpc4'
+    if (next === activeTarget) return
+    activeTarget = next
+    writeSavedClusterTarget(next)
+    launchTarget(next)
+  })
+
+  launchTarget(activeTarget)
 
   return {
     dispose() {
       if (disposed) return
       disposed = true
+      mountSeq++
       if (handle) {
         handle.dispose()
         handle = null

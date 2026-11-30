@@ -7,14 +7,14 @@ Modes, Atlas & Explore cutaways let a learner move across the four top-level hub
 - `modes-switch` switches between `#learn`, `#practice`, `#weeks`, and `#atlas` with accurate `aria-current="location"` and heading updates.
 - `resource-directory` opens `#resources` from the same navigation, filters by format and search terms, and opens separate workshop and collection details.
 - `atlas-filter` toggles `All Entries` vs. `Domains`, filters by entry kind (`Scenes`, `Concepts`, `Scenarios`), and narrows tiles via `#atlas-search` (`/`).
-- `explore-cutaway` inspects subjects on `#cluster` and `#a30`, toggles `Explode` (`#explode-button`) and `Local` / `Cross-socket` (`#local-button`, `#remote-button`), and restores defaults with `Reset node view` (`#reset-button`).
+- `explore-cutaway` inspects subjects on `#cluster`, `#asc-hpc` (ASC V100 teaching cluster transfer profile), and `#a30`, toggles `Explode` (`#explode-button`) and `Local` / `Cross-socket` (`#local-button`, `#remote-button`), and restores defaults with `Reset node view` (`#reset-button`).
 - `think-back` unwinds navigation history through `#think-back` without self-loops and falls back to the owning domain hub or `#atlas`.
 
 ## How to get to it (user POV)
 
 - Choose `Learn`, `Practice`, `Weeks`, or `Atlas` in the top navigation bar (or inside the mobile navigation drawer via `#menu-button` below `900px`).
 - Choose `Resources` for the public directory, or **Workshop materials** in a workshop brief (`#weeks/asc01`, `#weeks/asc27-first-principles`) for its matching materials.
-- Choose `Concept Atlas`, any domain under `HPC4 System` / `Workflow & Code`, or `Cluster schematic` / `A30 node cutaway` under `Direct Scenes` in the left sidebar.
+- Choose `Concept Atlas`, any domain under `HPC4 System` / `Workflow & Code`, or `Cluster schematic`, `A30 node cutaway`, or `ASC V100 cluster` under `Direct Scenes` in the left sidebar.
 - Activate `Open anatomy` inside the `#cluster` inspector when `A30 compute nodes` is selected.
 - Choose `#think-back` in the workspace header to return to the prior route or owning domain hub.
 

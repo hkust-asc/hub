@@ -1,5 +1,5 @@
 import type { Tone } from './glyphs'
-import type { ClusterTopicId, SceneId, TopicId } from './model'
+import type { AscHpcTopicId, ClusterTopicId, SceneId, TopicId } from './model'
 import { missionLessons, weeks } from './platform/curriculum.ts'
 import { codex } from './platform/codex.ts'
 import { getResourcePage, resourcePageTitle, resourcesRoute } from './platform/resource-catalog.ts'
@@ -16,12 +16,14 @@ export type LessonId =
   | 'cache-lines'
   | 'numa-first-touch'
   | 'cache-tiling'
+  | 'multi-gpu'
+  | 'scaling'
 export type EntryKind = 'scene' | 'subject' | 'scenario' | 'planned'
 export type EvidenceBasis = 'published' | 'illustrative' | 'workshop'
 
 export type EntryTarget =
   | { type: 'concept'; id: string }
-  | { type: 'scene'; scene: SceneId; clusterTopic?: ClusterTopicId; nodeTopic?: TopicId }
+  | { type: 'scene'; scene: SceneId; clusterTopic?: ClusterTopicId; nodeTopic?: TopicId; ascTopic?: AscHpcTopicId }
   | { type: 'lesson'; lesson: LessonId }
   | { type: 'planned' }
 
@@ -73,7 +75,7 @@ export type ParsedRoute =
   | { view: 'concept'; id: string }
   | { view: 'atlas'; mode: 'all' | 'domains' }
   | { view: 'hub'; category: CategoryId }
-  | { view: 'workbench'; scene: SceneId; clusterTopic?: ClusterTopicId; nodeTopic?: TopicId }
+  | { view: 'workbench'; scene: SceneId; clusterTopic?: ClusterTopicId; nodeTopic?: TopicId; ascTopic?: AscHpcTopicId }
   | { view: 'lesson'; lesson: LessonId; step?: number }
 
 export const categories: readonly CategoryDef[] = [
@@ -85,7 +87,7 @@ export const categories: readonly CategoryDef[] = [
     shortName: 'Cluster & Nodes',
     tone: 'blue',
     glyph: 'cat-nodes',
-    subtitle: 'Login entry points, CPU families, and GPU node profiles on HPC4',
+    subtitle: 'Login entry points, ASC V100 teaching nodes, and HPC4 CPU/GPU families',
     thesis: 'HPC4 is a collection of distinct node families rather than one giant shared-memory computer. Login nodes prepare work; scheduled compute nodes execute it under verified hardware profiles.',
   },
   {
@@ -152,7 +154,25 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: 'Published node families · Schematic links',
     keywords: 'hpc4 cluster overview map rack families roce',
     target: { type: 'scene', scene: 'cluster', clusterTopic: 'a30' },
-    related: ['login-nodes', 'a30-node', 'first-job'],
+    related: ['asc-hpc', 'login-nodes', 'a30-node', 'first-job'],
+  },
+  {
+    id: 'asc-hpc',
+    title: 'ASC teaching cluster (V100)',
+    shortTitle: 'ASC V100 cluster',
+    category: 'nodes',
+    kind: 'scene',
+    tone: 'green',
+    glyph: 'asc-hpc',
+    question: 'How does the 4× V100 class cluster map onto HPC4 before production access?',
+    summary: '3-node Slurm transfer profile contrasting slurm-head (no GPU), 2× V100-PCIE (cn01), 2× V100-SXM2 (cn02) at 150 W, and shared /home & /shared mounts.',
+    formatLabel: 'Interactive Scene · 6 subjects',
+    segments: 6,
+    evidenceBasis: 'workshop',
+    evidenceLabel: 'ASC teaching cluster · Measured specs',
+    keywords: 'asc-hpc teaching cluster v100 pcie sxm2 nvlink volta sm_70 150w slurm-head slurm-cn01 slurm-cn02 shared gres',
+    target: { type: 'scene', scene: 'asc-hpc', ascTopic: 'cn02' },
+    related: ['multi-gpu', 'scaling', 'scratch-io', 'cluster-overview', 'a30-node'],
   },
   {
     id: 'login-nodes',
@@ -169,7 +189,7 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: 'Published HPC4 access policy',
     keywords: 'ssh login node entry shell head',
     target: { type: 'scene', scene: 'cluster', clusterTopic: 'login' },
-    related: ['slurm', 'ssh-tmux', 'first-job'],
+    related: ['asc-hpc', 'slurm', 'ssh-tmux', 'first-job'],
   },
   {
     id: 'cpu-nodes',
@@ -204,7 +224,7 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: 'Published A30 counts · Illustrative wiring',
     keywords: 'a30 gpu node cutaway isometric motherboard',
     target: { type: 'scene', scene: 'a30', nodeTopic: 'gpu' },
-    related: ['host-to-gpu', 'numa-locality', 'rtx4090d-nodes'],
+    related: ['host-to-gpu', 'asc-hpc', 'numa-locality', 'rtx4090d-nodes'],
   },
   {
     id: 'cpu-sockets',
@@ -413,7 +433,7 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: 'Published 200 Gbps RoCE rate',
     keywords: 'roce rdma network fabric nic ethernet mpi',
     target: { type: 'scene', scene: 'cluster', clusterTopic: 'fabric' },
-    related: ['cluster-overview', 'shared-storage', 'a30-node'],
+    related: ['multi-gpu', 'cluster-overview', 'shared-storage', 'a30-node'],
   },
   {
     id: 'shared-storage',
@@ -446,9 +466,9 @@ const architectureEntries: readonly EntryDef[] = [
     segments: 5,
     evidenceBasis: 'illustrative',
     evidenceLabel: 'Published HPC4 all-flash /scratch policy · 50k vs. 2.0M sandbox quotas',
-    keywords: 'scratch home io metadata inode edquot quota df checkpoint shards ssd nfs staging',
+    keywords: 'scratch home io metadata inode edquot quota df checkpoint shards ssd nfs staging shared',
     target: { type: 'lesson', lesson: 'scratch-io' },
-    related: ['shared-storage', 'first-job', 'linux-fs', 'slurm'],
+    related: ['shared-storage', 'asc-hpc', 'first-job', 'linux-fs', 'slurm'],
   },
 
   // 03. Software, Environment & Slurm
@@ -610,7 +630,7 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: 'ASC Week 1 · Quest 2',
     keywords: 'ssh tmux detach reattach disconnect session terminal',
     target: { type: 'lesson', lesson: 'ssh-tmux' },
-    related: ['login-nodes', 'streams', 'linux-fs'],
+    related: ['login-nodes', 'asc-hpc', 'streams', 'linux-fs'],
   },
   {
     id: 'pipes-planned',
@@ -661,9 +681,9 @@ const architectureEntries: readonly EntryDef[] = [
     formatLabel: 'Hardware Subject · A30 cutaway',
     evidenceBasis: 'published',
     evidenceLabel: '4 × A30 · 24 GB HBM2 (Published)',
-    keywords: 'gpu hbm2 cuda device memory a30',
+    keywords: 'gpu hbm2 cuda device memory a30 v100 volta ampere',
     target: { type: 'scene', scene: 'a30', nodeTopic: 'gpu' },
-    related: ['host-to-gpu', 'host-memory', 'pcie-bus'],
+    related: ['scaling', 'host-to-gpu', 'multi-gpu', 'host-memory', 'pcie-bus'],
   },
   {
     id: 'host-to-gpu',
@@ -681,41 +701,43 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: 'Published A30 counts · Illustrative bus',
     keywords: 'host to gpu h2d d2h cuda copy local cross-socket numa',
     target: { type: 'lesson', lesson: 'host-to-gpu' },
-    related: ['a30-node', 'numa-locality', 'pcie-bus', 'first-job'],
+    related: ['a30-node', 'multi-gpu', 'numa-locality', 'pcie-bus', 'first-job'],
   },
   {
-    id: 'multi-gpu-planned',
+    id: 'multi-gpu',
     title: 'Multi-GPU & MPI across nodes',
     shortTitle: 'Multi-GPU / MPI',
     category: 'gpu-scaling',
-    kind: 'planned',
+    kind: 'scenario',
     tone: 'blue',
-    glyph: 'fabric',
-    question: 'What changes when ranks exchange halos across PCIe, NVLink, or 200G RoCE?',
-    summary: 'Upcoming multi-rank communication scenario bridging intra-node and inter-node scenes.',
-    formatLabel: 'Planned Multi-Scene Scenario',
-    evidenceBasis: 'illustrative',
-    evidenceLabel: 'Roadmap · Distributed execution',
-    keywords: 'planned mpi nccl multi-gpu halo allreduce roce',
-    target: { type: 'planned' },
-    related: ['roce-fabric', 'host-to-gpu'],
+    glyph: 'multi-gpu',
+    question: 'What changes when ranks exchange gradients or halos across PHB PCIe links vs. 200G RoCE?',
+    summary: 'Follows measured cn01 (×4/×16) vs. cn02 (×8 PHB) peer links, 1-rank-per-GPU binding, Ring All-Reduce 2(p−1)G/p, 200G RoCE hops, and stream overlap.',
+    formatLabel: 'Guided Scenario · 5 steps',
+    segments: 5,
+    evidenceBasis: 'published',
+    evidenceLabel: 'Measured asc-hpc PHB + HPC4 200G RoCE',
+    keywords: 'mpi nccl multi-gpu ddp halo allreduce roce phb topo -m nvlink p2p local_rank',
+    target: { type: 'lesson', lesson: 'multi-gpu' },
+    related: ['asc-hpc', 'roce-fabric', 'pcie-bus', 'host-to-gpu', 'scaling'],
   },
   {
-    id: 'scaling-planned',
-    title: 'Why more GPUs ≠ linear speedup',
-    shortTitle: 'Scaling limits',
+    id: 'scaling',
+    title: 'Power caps, precision & scaling limits',
+    shortTitle: 'Scaling & 150W',
     category: 'gpu-scaling',
-    kind: 'planned',
+    kind: 'scenario',
     tone: 'amber',
-    glyph: 'cat-gpu',
-    question: 'When do serial fractions, launch overhead, or communication dominate extra hardware?',
-    summary: 'Upcoming scenario illustrating Amdahl, transfer overhead, and strong- vs. weak-scaling knees.',
-    formatLabel: 'Planned Scenario',
-    evidenceBasis: 'illustrative',
-    evidenceLabel: 'Roadmap · Performance reasoning',
-    keywords: 'planned scaling amdahl roofline speedup overhead',
-    target: { type: 'planned' },
-    related: ['host-to-gpu', 'multi-gpu-planned'],
+    glyph: 'scaling',
+    question: 'Why does a 150 W cap spare HBM2 streams while throttling GEMM, and why don’t 4× GPUs give 4× speedup?',
+    summary: 'Connects measured 778 GB/s HBM2 & 7.84 TF FP64 at 150 W to Volta FP16 vs. Ampere BF16 porting, strong-scaling knees, and ASC GFLOP/W tuning.',
+    formatLabel: 'Guided Scenario · 5 steps',
+    segments: 5,
+    evidenceBasis: 'published',
+    evidenceLabel: 'Measured V100 @ 150W · ASC Stage 1–4',
+    keywords: 'scaling amdahl gustafson roofline speedup overhead 150w power cap gflop/w volta sm_70 fp16 bf16 ampere',
+    target: { type: 'lesson', lesson: 'scaling' },
+    related: ['gpu-device', 'asc-hpc', 'multi-gpu', 'cache-tiling', 'host-to-gpu'],
   },
 ] as const
 
@@ -741,6 +763,8 @@ const validLessons = new Set<LessonId>([
   'cache-lines',
   'numa-first-touch',
   'cache-tiling',
+  'multi-gpu',
+  'scaling',
 ])
 
 export function getCategory(id: CategoryId): CategoryDef {
@@ -792,6 +816,9 @@ export function routeForTarget(target: EntryTarget): string | null {
     case 'scene':
       if (target.scene === 'a30') {
         return !target.nodeTopic || target.nodeTopic === 'gpu' ? '#a30' : `#a30/${target.nodeTopic}`
+      }
+      if (target.scene === 'asc-hpc') {
+        return !target.ascTopic || target.ascTopic === 'cn02' ? '#asc-hpc' : `#asc-hpc/${target.ascTopic}`
       }
 
       return !target.clusterTopic || target.clusterTopic === 'a30' ? '#cluster' : `#cluster/${target.clusterTopic}`
@@ -868,6 +895,9 @@ export function parseRoute(hash: string): ParsedRoute {
   if (head === 'a30') {
     return { view: 'workbench', scene: 'a30', nodeTopic: tail as TopicId | undefined }
   }
+  if (head === 'asc-hpc') {
+    return { view: 'workbench', scene: 'asc-hpc', ascTopic: tail as AscHpcTopicId | undefined }
+  }
   if (head === 'cluster') {
     return { view: 'workbench', scene: 'cluster', clusterTopic: tail as ClusterTopicId | undefined }
   }
@@ -876,7 +906,7 @@ export function parseRoute(hash: string): ParsedRoute {
 
 export function activeEntryForState(
   route: ParsedRoute,
-  sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId },
+  sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId; ascSelected?: AscHpcTopicId },
 ): EntryDef | undefined {
   if (route.view === 'lesson') return entryMap.get(route.lesson)
   if (route.view === 'concept') return entryMap.get(route.id)
@@ -892,6 +922,17 @@ export function activeEntryForState(
       slurm: 'slurm',
     }
     return entryMap.get(map[sceneState.selected])
+  }
+  if (sceneState.scene === 'asc-hpc') {
+    const map: Record<AscHpcTopicId, string> = {
+      cn02: 'asc-hpc',
+      cn01: 'pcie-bus',
+      head: 'login-nodes',
+      'volta-power': 'gpu-device',
+      storage: 'shared-storage',
+      slurm: 'slurm',
+    }
+    return entryMap.get(map[sceneState.ascSelected ?? 'cn02'])
   }
   const map: Record<ClusterTopicId, string> = {
     a30: 'cluster-overview',
@@ -911,7 +952,7 @@ export function activeEntryForState(
 export function trailSnapshotForCurrent(
   route: ParsedRoute,
   currentHash: string,
-  sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId },
+  sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId; ascSelected?: AscHpcTopicId },
 ): TrailItem {
   if (route.view === 'learn') return { route: '#learn', label: 'Learn', glyph: 'host-to-gpu', tone: 'blue' }
   if (route.view === 'practice') {
@@ -963,7 +1004,7 @@ export function trailSnapshotForCurrent(
 
 export function fallbackBackTarget(
   route: ParsedRoute,
-  sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId },
+  sceneState: { scene: SceneId; selected: TopicId; clusterSelected: ClusterTopicId; ascSelected?: AscHpcTopicId },
 ): TrailItem | null {
   if (route.view === 'learn') return null
   if (route.view === 'practice') {

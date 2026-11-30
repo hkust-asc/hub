@@ -9,6 +9,7 @@ import { jobStageSpec, jobSteps } from '../src/first-job/story.ts'
 import { createLayout } from '../src/layout.ts'
 import { fsStageSpec, fsSteps } from '../src/linux-fs/story.ts'
 import { moduleStageSpec, moduleSteps } from '../src/module-load/story.ts'
+import { multiGpuStageSpec, multiGpuSteps } from '../src/multi-gpu/story.ts'
 import { numaStageSpec, numaSteps } from '../src/numa-first-touch/story.ts'
 import { conceptNeighbors, lessonContinuation } from '../src/platform/links.ts'
 import { LearningProgress, stepBookmarkPosition } from '../src/platform/progress.ts'
@@ -16,6 +17,7 @@ import { renderConceptSheet, renderWeekView } from '../src/platform/views.ts'
 import { Game } from '../src/practice/engine/game.ts'
 import { levels } from '../src/practice/engine/levels/index.ts'
 import { describeMissionNav } from '../src/practice/workstation.ts'
+import { scalingStageSpec, scalingSteps } from '../src/scaling/story.ts'
 import { scratchIoStageSpec, scratchIoSteps } from '../src/scratch-io/story.ts'
 import { sshStageSpec, sshSteps } from '../src/ssh-tmux/story.ts'
 import { computeSpotlightGeometry, planCameraViewBox, resolveEntityWorldBoxes } from '../src/stage/layout.ts'
@@ -33,6 +35,8 @@ const allLessons: readonly LessonId[] = [
   'cache-lines',
   'numa-first-touch',
   'cache-tiling',
+  'multi-gpu',
+  'scaling',
 ]
 
 test('stage rail navigation labels next steps and replaces final-step dead ends with valid continuations', () => {
@@ -47,11 +51,15 @@ test('stage rail navigation labels next steps and replaces final-step dead ends 
     '#practice/2',
   )
 
-  // Lessons without a paired Practice mission fall back cleanly without dead ends
+  // Lessons without a paired Practice mission chain through their domain scenarios and terminate cleanly at #learn
   const gpuContinuation = lessonContinuation('host-to-gpu')
-  assert.equal(gpuContinuation.primary.route, '#learn')
-  assert.equal(gpuContinuation.primary.label, 'All walkthroughs')
+  assert.equal(gpuContinuation.primary.route, '#lesson/multi-gpu')
   assert.ok(gpuContinuation.secondary?.some(item => item.route === '#a30'))
+
+  const scalingContinuation = lessonContinuation('scaling')
+  assert.equal(scalingContinuation.primary.route, '#learn')
+  assert.equal(scalingContinuation.primary.label, 'All walkthroughs')
+  assert.ok(scalingContinuation.secondary?.some(item => item.route === '#asc-hpc'))
 
   // Every emitted primary & secondary route across all lessons parses to a live view
   for (const lessonId of allLessons) {
@@ -106,6 +114,8 @@ test('spotlight halos stay strictly inside SVG viewBox bounds across every scena
     { spec: jobStageSpec, steps: jobSteps.length, variants: ['default'] },
     { spec: moduleStageSpec, steps: moduleSteps.length, variants: ['default'] },
     { spec: scratchIoStageSpec, steps: scratchIoSteps.length, variants: ['home-dump', 'scratch-stream'] },
+    { spec: multiGpuStageSpec, steps: multiGpuSteps.length, variants: ['cn02', 'cn01'] },
+    { spec: scalingStageSpec, steps: scalingSteps.length, variants: ['cap150', 'tdp300'] },
     { spec: cacheStageSpec, steps: cacheSteps.length, variants: ['ijk', 'ikj'] },
     { spec: numaStageSpec, steps: numaSteps.length, variants: ['serial', 'parallel'] },
     { spec: tilingStageSpec, steps: tilingSteps.length, variants: ['unblocked', 'tiled'] },
