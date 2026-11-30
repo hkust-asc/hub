@@ -10,6 +10,9 @@ import {
 import {
   KERNEL_ROOFLINE_MISSION_ID,
 } from '../practice/kernel-arena-meta.ts'
+import {
+  WS26_CLUSTER_RESCUE_ID,
+} from '../practice/ws26-cluster-rescue-mission.ts'
 import { missionLessons, weeks } from './curriculum.ts'
 
 export function escapeHtml(value: string | number) {
@@ -29,6 +32,7 @@ const lessonReferences: Partial<Record<LessonId, string[]>> = {
   'linux-fs': ['filesystem', 'paths', 'dotfiles'],
   streams: ['standard-streams'],
   'module-load': ['path', 'environment'],
+  'scratch-io': ['shared-storage', 'filesystem', 'slurm'],
   'ssh-tmux': ['signals'],
   'cache-lines': ['cache-locality', 'host-memory', 'cpu-sockets'],
   'numa-first-touch': ['numa-locality', 'cache-locality', 'cpu-sockets', 'host-memory'],
@@ -45,9 +49,16 @@ export function conceptsForLesson(id: LessonId) {
 const sandboxLessonLinks: Partial<Record<LessonId, readonly { route: string; label: string }[]>> = {
   'first-job': [
     { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
+    { route: '#practice/ws26-cluster-rescue', label: 'Practice · Week 02 Cluster Rescue' },
     { route: '#practice/sandbox', label: 'Cluster Sandbox' },
   ],
   'module-load': [
+    { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
+    { route: '#practice/ws26-cluster-rescue', label: 'Practice · Week 02 Cluster Rescue' },
+    { route: '#practice/sandbox', label: 'Cluster Sandbox' },
+  ],
+  'scratch-io': [
+    { route: '#practice/ws26-cluster-rescue', label: 'Practice · Week 02 Cluster Rescue' },
     { route: '#practice/cluster-onboarding', label: 'Practice · Cluster Onboarding' },
     { route: '#practice/sandbox', label: 'Cluster Sandbox' },
   ],
@@ -119,11 +130,18 @@ export function lessonContinuation(
       })
     }
     if (id === 'module-load') {
-      secondary.push({
-        route: '#practice/cluster-onboarding',
-        label: 'Practice · Cluster Onboarding',
-        kind: 'practice',
-      })
+      secondary.push(
+        {
+          route: '#practice/cluster-onboarding',
+          label: 'Practice · Cluster Onboarding',
+          kind: 'practice',
+        },
+        {
+          route: '#practice/ws26-cluster-rescue',
+          label: 'Practice · Week 02 Cluster Rescue',
+          kind: 'practice',
+        },
+      )
     }
     if (id === 'cache-lines') {
       secondary.push({
@@ -134,31 +152,111 @@ export function lessonContinuation(
     }
   } else if (id === 'first-job') {
     const onboardingDone = options.completedMissions?.has(CLUSTER_ONBOARDING_ID) ?? false
+    const rescueDone = options.completedMissions?.has(WS26_CLUSTER_RESCUE_ID) ?? false
     kicker = 'Up next · Simulated HPC4 cluster'
-    primary = onboardingDone
-      ? {
-          route: '#practice/sandbox',
-          label: 'Open Cluster Sandbox',
+    if (!onboardingDone) {
+      primary = {
+        route: '#practice/cluster-onboarding',
+        label: 'Practice · Cluster Onboarding',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
+          route: '#practice/ws26-cluster-rescue',
+          label: 'Practice · Week 02 Cluster Rescue',
           kind: 'practice',
-        }
-      : {
+        },
+        {
+          route: '#practice/sandbox',
+          label: 'Cluster Sandbox',
+          kind: 'practice',
+        },
+      )
+    } else {
+      primary = {
+        route: '#practice/sandbox',
+        label: 'Open Cluster Sandbox',
+        kind: 'practice',
+      }
+      if (!rescueDone) {
+        secondary.push({
+          route: '#practice/ws26-cluster-rescue',
+          label: 'Practice · Week 02 Cluster Rescue',
+          kind: 'practice',
+        })
+      }
+      secondary.push({
+        route: '#practice/cluster-onboarding',
+        label: 'Practice · Cluster Onboarding',
+        kind: 'practice',
+      })
+    }
+    if (nextScenario) {
+      secondary.push({
+        route: routeForEntry(nextScenario)!,
+        label: `Next: ${nextScenario.shortTitle}`,
+        kind: 'lesson',
+      })
+    }
+  } else if (id === 'scratch-io') {
+    const rescueDone = options.completedMissions?.has(WS26_CLUSTER_RESCUE_ID) ?? false
+    const onboardingDone = options.completedMissions?.has(CLUSTER_ONBOARDING_ID) ?? false
+    kicker = 'Up next · Week 02 cluster rescue'
+    if (!rescueDone) {
+      primary = {
+        route: '#practice/ws26-cluster-rescue',
+        label: 'Practice · Week 02 Cluster Rescue',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
           route: '#practice/cluster-onboarding',
           label: 'Practice · Cluster Onboarding',
           kind: 'practice',
-        }
-    secondary.push(
-      onboardingDone
-        ? {
-            route: '#practice/cluster-onboarding',
-            label: 'Practice · Cluster Onboarding',
-            kind: 'practice',
-          }
-        : {
-            route: '#practice/sandbox',
-            label: 'Cluster Sandbox',
-            kind: 'practice',
-          },
-    )
+        },
+        {
+          route: '#practice/sandbox',
+          label: 'Cluster Sandbox',
+          kind: 'practice',
+        },
+      )
+    } else if (!onboardingDone) {
+      primary = {
+        route: '#practice/cluster-onboarding',
+        label: 'Practice · Cluster Onboarding',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
+          route: '#practice/ws26-cluster-rescue',
+          label: 'Practice · Week 02 Cluster Rescue',
+          kind: 'practice',
+        },
+        {
+          route: '#practice/sandbox',
+          label: 'Cluster Sandbox',
+          kind: 'practice',
+        },
+      )
+    } else {
+      primary = {
+        route: '#practice/sandbox',
+        label: 'Open Cluster Sandbox',
+        kind: 'practice',
+      }
+      secondary.push(
+        {
+          route: '#practice/ws26-cluster-rescue',
+          label: 'Practice · Week 02 Cluster Rescue',
+          kind: 'practice',
+        },
+        {
+          route: '#practice/cluster-onboarding',
+          label: 'Practice · Cluster Onboarding',
+          kind: 'practice',
+        },
+      )
+    }
     if (nextScenario) {
       secondary.push({
         route: routeForEntry(nextScenario)!,

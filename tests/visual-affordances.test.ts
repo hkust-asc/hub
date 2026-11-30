@@ -16,6 +16,7 @@ import { renderConceptSheet, renderWeekView } from '../src/platform/views.ts'
 import { Game } from '../src/practice/engine/game.ts'
 import { levels } from '../src/practice/engine/levels/index.ts'
 import { describeMissionNav } from '../src/practice/workstation.ts'
+import { scratchIoStageSpec, scratchIoSteps } from '../src/scratch-io/story.ts'
 import { sshStageSpec, sshSteps } from '../src/ssh-tmux/story.ts'
 import { computeSpotlightGeometry, planCameraViewBox, resolveEntityWorldBoxes } from '../src/stage/layout.ts'
 import { describeStageCue, describeStageRailNav } from '../src/stage/runner.ts'
@@ -27,6 +28,7 @@ const allLessons: readonly LessonId[] = [
   'ssh-tmux',
   'first-job',
   'module-load',
+  'scratch-io',
   'host-to-gpu',
   'cache-lines',
   'numa-first-touch',
@@ -103,6 +105,7 @@ test('spotlight halos stay strictly inside SVG viewBox bounds across every scena
     { spec: fsStageSpec, steps: fsSteps.length, variants: ['default'] },
     { spec: jobStageSpec, steps: jobSteps.length, variants: ['default'] },
     { spec: moduleStageSpec, steps: moduleSteps.length, variants: ['default'] },
+    { spec: scratchIoStageSpec, steps: scratchIoSteps.length, variants: ['home-dump', 'scratch-stream'] },
     { spec: cacheStageSpec, steps: cacheSteps.length, variants: ['ijk', 'ikj'] },
     { spec: numaStageSpec, steps: numaSteps.length, variants: ['serial', 'parallel'] },
     { spec: tilingStageSpec, steps: tilingSteps.length, variants: ['unblocked', 'tiled'] },

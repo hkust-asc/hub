@@ -12,6 +12,11 @@ import {
   clusterOnboardingMission,
 } from './cluster-onboarding-mission.ts'
 import {
+  WS26_CLUSTER_RESCUE_ID,
+  clearWs26ClusterRescueStorage,
+  ws26ClusterRescueMission,
+} from './ws26-cluster-rescue-mission.ts'
+import {
   KERNEL_ROOFLINE_MISSION_ID,
   KERNEL_ROOFLINE_OBJECTIVE,
   KERNEL_ROOFLINE_TITLE,
@@ -131,13 +136,21 @@ export class PracticeDesk {
                   objective: KERNEL_ROOFLINE_OBJECTIVE,
                   done: game.isComplete(KERNEL_ROOFLINE_MISSION_ID),
                 }
-              : {
-                  route: '#practice/cluster-onboarding',
-                  kicker: 'Guided Sandbox Practice',
-                  title: clusterOnboardingMission.title,
-                  objective: clusterOnboardingMission.objective,
-                  done: game.isComplete(CLUSTER_ONBOARDING_ID),
-                },
+              : sid === 'ws26-cluster-rescue'
+                ? {
+                    route: '#practice/ws26-cluster-rescue',
+                    kicker: 'AI-Script Audit & Multi-GPU Rescue',
+                    title: ws26ClusterRescueMission.title,
+                    objective: ws26ClusterRescueMission.objective,
+                    done: game.isComplete(WS26_CLUSTER_RESCUE_ID),
+                  }
+                : {
+                    route: '#practice/cluster-onboarding',
+                    kicker: 'Guided Sandbox Practice',
+                    title: clusterOnboardingMission.title,
+                    objective: clusterOnboardingMission.objective,
+                    done: game.isComplete(CLUSTER_ONBOARDING_ID),
+                  },
         )
         const totalCount = groupMissions.length + sandboxItems.length
         const doneCount =
@@ -178,36 +191,25 @@ export class PracticeDesk {
         </section>`
       }).join('')
 
-      const onboardingDone = game.isComplete(CLUSTER_ONBOARDING_ID)
       const sandboxSection = `<section class="practice-group" data-group="cluster-sandbox" data-tone="blue">
         <header class="practice-group-head">
           <div class="practice-group-title">
-            <span class="step-kicker">Zero-Permit Cluster Sandbox</span>
-            <h2>Simulated HPC4 Cluster (Login + Slurm + Lmod)</h2>
-            <p class="practice-group-sub">While waiting on HPC4 permit hours, rehearse <code>sinfo</code>, <code>module load</code>, <code>sbatch</code>, interactive <code>srun --pty</code> GPU shells, and <code>vim</code>/<code>nano</code> inside an offline multi-node cluster.</p>
+            <span class="step-kicker">Open Labs · Cluster &amp; Silicon</span>
+            <h2>Unscripted HPC4 Cluster Sandbox &amp; Kernel Arena</h2>
+            <p class="practice-group-sub">Explore <code>sinfo</code>, <code>spack find -p</code>, <code>module load</code>, multi-rank <code>sbatch</code>/<code>srun</code>, <code>df -h</code> / <code>quota -s</code>, and freestanding Wasm SIMD128 / WebGPU kernels freely at any time.</p>
           </div>
           <div class="practice-group-stats">
-            <span class="mode-meta">${onboardingDone ? '1 / 1' : '0 / 1'} onboarding complete</span>
-            <div class="progress-rail" aria-hidden="true"><span style="width: ${onboardingDone ? 100 : 0}%"></span></div>
-            ${link('#lesson/first-job', 'Learn: First Job Submission →')}
+            ${link('#weeks/ws26-02-cluster', 'Week 02 cluster labs →')}
           </div>
         </header>
         <div class="mode-grid">
-          <article class="mode-card" data-tone="green" data-status="${onboardingDone ? 'complete' : 'available'}">
-            <div class="mode-card-top">
-              <span class="mode-meta">Guided Sandbox Practice</span>
-              <span class="status-pill${onboardingDone ? ' is-done' : ''}">${onboardingDone ? 'Complete ✓' : 'Available'}</span>
-            </div>
-            <h3>${link('#practice/cluster-onboarding', clusterOnboardingMission.title)}</h3>
-            <p>${esc(clusterOnboardingMission.objective)}</p>
-          </article>
           <article class="mode-card" data-tone="blue" data-status="available">
             <div class="mode-card-top">
               <span class="mode-meta">Free Play · login01 + gpu-a30</span>
               <span class="status-pill">Open lab</span>
             </div>
             <h3>${link('#practice/sandbox', 'Cluster Sandbox')}</h3>
-            <p>Unscripted access to <code>login01</code>, <code>gpu01</code> (4× NVIDIA A30), <code>cpu01</code>, Slurm queues, Lmod modules, <code>gemm_bench</code>, <code>srun --pty /bin/bash</code>, and shared <code>/home</code> + <code>/scratch</code> mounts.</p>
+            <p>Unscripted access to <code>login01</code>, <code>gpu01</code> (4× NVIDIA A30), <code>cpu01</code>, Slurm queues, Spack + Lmod modules, <code>gpu_train</code>, <code>gemm_bench</code>, <code>srun --pty /bin/bash</code>, and shared <code>/home</code> + <code>/scratch</code> mounts.</p>
           </article>
           <article class="mode-card" data-tone="blue" data-status="available">
             <div class="mode-card-top">
@@ -244,6 +246,7 @@ export class PracticeDesk {
         game.reset()
         const store = browserStorage()
         clearClusterSandboxStorage(store)
+        clearWs26ClusterRescueStorage(store)
         clearAsc02NumaStorage(store)
         clearKernelArenaStorage(store)
         clearStage1BenchStorage(store)

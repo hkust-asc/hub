@@ -12,6 +12,7 @@ export type LessonId =
   | 'linux-fs'
   | 'first-job'
   | 'module-load'
+  | 'scratch-io'
   | 'cache-lines'
   | 'numa-first-touch'
   | 'cache-tiling'
@@ -427,26 +428,27 @@ const architectureEntries: readonly EntryDef[] = [
     formatLabel: 'Hardware Subject · Cluster scene',
     evidenceBasis: 'published',
     evidenceLabel: 'Published HPC4 storage policy',
-    keywords: 'shared storage home project scratch backup lustre',
+    keywords: 'shared storage home project scratch backup lustre inode quota',
     target: { type: 'scene', scene: 'cluster', clusterTopic: 'storage' },
-    related: ['linux-fs', 'first-job', 'roce-fabric'],
+    related: ['scratch-io', 'linux-fs', 'first-job', 'roce-fabric'],
   },
   {
-    id: 'scratch-io-planned',
+    id: 'scratch-io',
     title: 'Scratch vs. /home I/O behavior',
     shortTitle: 'Storage I/O',
     category: 'interconnect',
-    kind: 'planned',
+    kind: 'scenario',
     tone: 'green',
     glyph: 'storage',
-    question: 'Why does checkpointing thousands of small files to /home stall jobs?',
-    summary: 'Upcoming scenario contrasting metadata contention, retention windows, and staging.',
-    formatLabel: 'Planned Scenario',
-    evidenceBasis: 'published',
-    evidenceLabel: 'Roadmap · Storage workflow',
-    keywords: 'planned scratch home io metadata staging',
-    target: { type: 'planned' },
-    related: ['shared-storage', 'linux-fs'],
+    question: 'Why does checkpointing 1,000 small files to /home stall GPU jobs and fail with 58 GB free?',
+    summary: 'Contrasts small-file metadata serialization and 50k-inode EDQUOT crashes on backed-up /home against parallel /scratch streaming and 1-file summary staging.',
+    formatLabel: 'Guided Scenario · 5 steps',
+    segments: 5,
+    evidenceBasis: 'illustrative',
+    evidenceLabel: 'Published HPC4 policy · 50k vs. 2.0M sandbox quotas',
+    keywords: 'scratch home io metadata inode edquot quota df checkpoint shards lustre staging',
+    target: { type: 'lesson', lesson: 'scratch-io' },
+    related: ['shared-storage', 'first-job', 'linux-fs', 'slurm'],
   },
 
   // 03. Software, Environment & Slurm
@@ -517,7 +519,7 @@ const architectureEntries: readonly EntryDef[] = [
     evidenceLabel: 'HPC4 batch workflow · Schematic links',
     keywords: 'first job sbatch walkthrough login compute slurm lmod spack scratch storage',
     target: { type: 'lesson', lesson: 'first-job' },
-    related: ['slurm', 'lmod', 'host-to-gpu', 'shared-storage'],
+    related: ['slurm', 'lmod', 'scratch-io', 'host-to-gpu', 'shared-storage'],
   },
   {
     id: 'module-load',
@@ -735,6 +737,7 @@ const validLessons = new Set<LessonId>([
   'linux-fs',
   'first-job',
   'module-load',
+  'scratch-io',
   'cache-lines',
   'numa-first-touch',
   'cache-tiling',
@@ -828,6 +831,7 @@ export function parseRoute(hash: string): ParsedRoute {
     if (
       tail === 'sandbox' ||
       tail === 'cluster-onboarding' ||
+      tail === 'ws26-cluster-rescue' ||
       tail === 'asc02-numa-roofline' ||
       tail === 'kernels' ||
       tail === 'kernel-roofline'
@@ -916,6 +920,9 @@ export function trailSnapshotForCurrent(
     }
     if (route.sandbox === 'cluster-onboarding') {
       return { route: '#practice/cluster-onboarding', label: 'Cluster Onboarding', glyph: 'first-job', tone: 'green' }
+    }
+    if (route.sandbox === 'ws26-cluster-rescue') {
+      return { route: '#practice/ws26-cluster-rescue', label: 'Week 02 Cluster Rescue', glyph: 'first-job', tone: 'green' }
     }
     if (route.sandbox === 'asc02-numa-roofline') {
       return { route: '#practice/asc02-numa-roofline', label: 'ASC02 NUMA & Roofline', glyph: 'numa', tone: 'amber' }

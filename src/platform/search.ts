@@ -2,6 +2,10 @@ import { categories, entries, routeForEntry } from '../catalog.ts'
 import { ASC02_NUMA_CARDS, asc02NumaRooflineMission } from '../practice/asc02-numa-mission.ts'
 import { clusterOnboardingMission, CLUSTER_ONBOARDING_CARDS } from '../practice/cluster-onboarding-mission.ts'
 import {
+  WS26_CLUSTER_RESCUE_CARDS,
+  ws26ClusterRescueMission,
+} from '../practice/ws26-cluster-rescue-mission.ts'
+import {
   KERNEL_ROOFLINE_CARDS,
   KERNEL_ROOFLINE_OBJECTIVE,
   KERNEL_ROOFLINE_TITLE,
@@ -28,6 +32,12 @@ const destinations: Destination[] = [
     words: `${clusterOnboardingMission.objective} sinfo sbatch srun sacct lmod scratch gpu-a30 ${CLUSTER_ONBOARDING_CARDS.join(' ')}`,
   },
   {
+    route: '#practice/ws26-cluster-rescue',
+    title: ws26ClusterRescueMission.title,
+    kind: 'Practice · Week 02 Sandbox',
+    words: `${ws26ClusterRescueMission.objective} week 02 ws26 spack find module show df quota inode edquot ntasks gpus-per-task gpu_train sacct scratch ${WS26_CLUSTER_RESCUE_CARDS.join(' ')}`,
+  },
+  {
     route: '#practice/asc02-numa-roofline',
     title: asc02NumaRooflineMission.title,
     kind: 'Practice · ASC02 Sandbox',
@@ -51,7 +61,7 @@ const destinations: Destination[] = [
     kind: 'Sandbox',
     words: 'free play sandbox login01 gpu01 gpu-a30 slurm sinfo sbatch srun pty lmod module vim nano scratch gemm_bench',
   },
-  ...weeks.map(w => ({ route: `#weeks/${w.id}`, title: w.title, kind: 'Weeks', words: `${w.id} ${w.quests.map(q => q.title).join(' ')}` })),
+  ...weeks.map(w => ({ route: `#weeks/${w.id}`, title: w.title, kind: 'Weeks', words: `${w.id} ${w.eyebrow} ${w.track} ${w.quests.map(q => q.title).join(' ')}` })),
   ...categories.map(c => ({ route: `#atlas/${c.id}`, title: c.name, kind: 'Domain', words: c.subtitle })),
 ]
 

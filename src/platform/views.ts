@@ -13,6 +13,11 @@ import {
   CLUSTER_ONBOARDING_ID,
   clusterOnboardingMission,
 } from '../practice/cluster-onboarding-mission.ts'
+import {
+  WS26_CLUSTER_RESCUE_CARDS,
+  WS26_CLUSTER_RESCUE_ID,
+  ws26ClusterRescueMission,
+} from '../practice/ws26-cluster-rescue-mission.ts'
 import type { MountedKernelArenaPage } from '../practice/kernel-arena.ts'
 import {
   KERNEL_ROOFLINE_CARDS,
@@ -107,6 +112,11 @@ export function renderConceptSheet(e: EntryDef, practicedCards: readonly string[
           link('#practice/sandbox', 'Cluster Sandbox'),
         ]
       : []),
+    ...(WS26_CLUSTER_RESCUE_CARDS.some(key => conceptForAward(key) === e.id)
+      ? [
+          link('#practice/ws26-cluster-rescue', `Practice · ${ws26ClusterRescueMission.title}`),
+        ]
+      : []),
     ...(ASC02_NUMA_CARDS.some(key => conceptForAward(key) === e.id)
       ? [
           link('#practice/asc02-numa-roofline', `Practice · ${asc02NumaRooflineMission.title}`),
@@ -152,6 +162,14 @@ function sandboxPracticeMeta(id: SandboxPracticeId) {
       title: KERNEL_ROOFLINE_TITLE,
     }
   }
+  if (id === 'ws26-cluster-rescue') {
+    return {
+      id,
+      numericId: WS26_CLUSTER_RESCUE_ID,
+      route: '#practice/ws26-cluster-rescue',
+      title: ws26ClusterRescueMission.title,
+    }
+  }
   return {
     id,
     numericId: CLUSTER_ONBOARDING_ID,
@@ -169,7 +187,9 @@ function weekAwardableConcepts(w: WorkshopWeek): Set<string> {
       ? ASC02_NUMA_CARDS.map(conceptForAward)
       : sid === 'kernel-roofline'
         ? KERNEL_ROOFLINE_CARDS.map(conceptForAward)
-        : CLUSTER_ONBOARDING_CARDS.map(conceptForAward),
+        : sid === 'ws26-cluster-rescue'
+          ? WS26_CLUSTER_RESCUE_CARDS.map(conceptForAward)
+          : CLUSTER_ONBOARDING_CARDS.map(conceptForAward),
   )
   return new Set([...fromLevels, ...fromSandboxes])
 }
@@ -281,23 +301,33 @@ function renderWeekNextAction(recommended: { route: string; label: string; exter
     : `<a class="mode-link is-primary-link" data-week-next data-route="${esc(recommended.route)}" href="${esc(recommended.route)}">${esc(recommended.label)}</a>`
 }
 
+const weekTracks: readonly { id: WorkshopWeek['track']; title: string; tone: 'green' | 'amber' }[] = [
+  { id: 'hpc4-workshop', title: 'HPC4 Workshop Track', tone: 'green' },
+  { id: 'asc27', title: 'ASC27 Track', tone: 'amber' },
+]
+
 export function renderWeekView(
   id: string | undefined,
   progress: LearningProgress,
   gameInstance: Pick<Game, 'isComplete' | 'isUnlocked' | 'store'>,
 ) {
   if (!id) {
-    return `<p class="mode-intro">The visual guide and browser drills accompany the weekly workshops. Field instructions and submissions stay in the workshop repository.</p>
-    <div class="mode-grid">${weeks.map(w => {
-      const sMetas = (w.sandboxMissions ?? []).map(sandboxPracticeMeta)
-      const mTotal = w.missions.length + sMetas.length
-      const lDone = w.lessons.filter(lid => progress.lessons.get(lid)?.completed).length
-      const mDone = w.missions.filter(mid => gameInstance.isComplete(mid)).length + sMetas.filter(sm => gameInstance.isComplete(sm.numericId)).length
-      const qDone = w.quests.filter(q => progress.checked.has(`${w.id}/${q.id}`)).length
-      return `<article class="mode-card" data-tone="amber"><div class="mode-card-top"><span class="mode-meta">Workshop · 01 → 04 flow</span><span class="status-pill${lDone === w.lessons.length && mDone === mTotal && qDone === w.quests.length ? ' is-done' : ''}">${lDone}/${w.lessons.length} learn · ${mDone}/${mTotal} practice · ${qDone}/${w.quests.length} quests</span></div>
-      <h2>${link(`#weeks/${w.id}`, w.title)}</h2><p>${esc(w.description)}</p></article>`
-    }).join('')}</div>
-    <p class="mode-note">Subsequent weeks follow the ASC27 Stage 1–4 pace as workshops progress: cache &amp; NUMA profiling, MPI &amp; CUDA tiling, then AI systems &amp; HPL/HPCG.</p>`
+    return `<p class="mode-intro">The visual guide and browser drills accompany the weekly workshops. Field instructions and submissions stay in the workshop repository.</p>` +
+      weekTracks.map(track => {
+        const trackWeeks = weeks.filter(w => w.track === track.id)
+        const cards = trackWeeks.map(w => {
+          const sMetas = (w.sandboxMissions ?? []).map(sandboxPracticeMeta)
+          const mTotal = w.missions.length + sMetas.length
+          const lDone = w.lessons.filter(lid => progress.lessons.get(lid)?.completed).length
+          const mDone = w.missions.filter(mid => gameInstance.isComplete(mid)).length + sMetas.filter(sm => gameInstance.isComplete(sm.numericId)).length
+          const qDone = w.quests.filter(q => progress.checked.has(`${w.id}/${q.id}`)).length
+          const allDone = lDone === w.lessons.length && mDone === mTotal && qDone === w.quests.length
+          return `<article class="mode-card" data-tone="${track.tone}"${allDone ? ' data-status="complete"' : ''}><div class="mode-card-top"><span class="mode-meta">${esc(w.eyebrow)} · 01 → 04 flow</span><span class="status-pill${allDone ? ' is-done' : ''}">${lDone}/${w.lessons.length} learn · ${mDone}/${mTotal} practice · ${qDone}/${w.quests.length} quests</span></div>
+          <h3>${link(`#weeks/${w.id}`, w.title)}</h3><p>${esc(w.description)}</p></article>`
+        }).join('')
+        return `<section class="mode-group" data-tone="${track.tone}" data-week-track="${track.id}"><div class="mode-group-head"><span class="group-dot" aria-hidden="true"></span><h2>${esc(track.title)}</h2></div><div class="mode-grid">${cards}</div></section>`
+      }).join('') +
+      `<p class="mode-note">Subsequent weeks follow the ASC27 Stage 1–4 pace as workshops progress: cache &amp; NUMA profiling, MPI &amp; CUDA tiling, then AI systems &amp; HPL/HPCG.</p>`
   }
 
   const w = weeks.find(w => w.id === id)!

@@ -12,7 +12,7 @@ Scenario Stage mounts guided interactive walkthroughs (`#lesson/<id>` and `#less
 
 ## How to get to it (user POV)
 
-- Open `#learn` and choose any scenario card (`Cache lines & loop order`, `Host to GPU`, `SSH & tmux`, `Streams & redirection`, `Linux filesystem`, `Job walkthrough`, `Environment modules`).
+- Open `#learn` and choose any scenario card (`Cache lines & loop order`, `First-touch & dual-socket NUMA`, `Cache tiling & SIMD Roofline`, `Scratch vs. /home I/O behavior`, `Host to GPU`, `SSH & tmux`, `Streams & redirection`, `Linux filesystem`, `Job walkthrough`, `Environment modules`).
 - Choose a Guided Scenario tile on `#atlas`, `#atlas/domains`, or `#atlas/<category>`.
 - Navigate directly to `#lesson/<id>` or deep-link to a 1-based step `#lesson/<id>/<step>`.
 - Choose the `Resume scenario` card in `#resume-slot` in the left sidebar.
