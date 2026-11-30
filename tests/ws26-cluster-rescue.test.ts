@@ -6,6 +6,8 @@ import { conceptForAward } from '../src/platform/codex.ts'
 import { weeks } from '../src/platform/curriculum.ts'
 import { lessonContinuation } from '../src/platform/links.ts'
 import { LearningProgress, stepBookmarkPosition } from '../src/platform/progress.ts'
+import { getResourcePage } from '../src/platform/resource-catalog.ts'
+import { renderResourceResults } from '../src/platform/resources.ts'
 import { searchDestinations } from '../src/platform/search.ts'
 import { renderWeekView } from '../src/platform/views.ts'
 import { CLUSTER_ONBOARDING_ID } from '../src/practice/cluster-onboarding-mission.ts'
@@ -55,7 +57,9 @@ test('Week 02 (ws26-02-cluster), two-track #weeks grouping, and ASC02 foundation
 
   // Week 02 01->04 progression advances through Learn -> Practice -> Quests -> Atlas
   const freshWs26 = renderWeekView('ws26-02-cluster', progress, game)
-  assert.match(freshWs26, /href="#resources\/ws26-02-cluster"[^>]*>Workshop materials/)
+  assert.equal(getResourcePage('ws26-02-cluster'), undefined)
+  assert.doesNotMatch(renderResourceResults('all').html, /Week 02: Slurm, Software Stack &amp; Storage Hygiene|ws26-02-cluster/)
+  assert.doesNotMatch(freshWs26, /href="#resources\/ws26-02-cluster"/)
   assert.match(freshWs26, /Start 01 \/ Learn: Job walkthrough →/)
 
   for (const lid of ['first-job', 'module-load', 'scratch-io'] as const) {

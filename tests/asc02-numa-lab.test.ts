@@ -7,7 +7,7 @@ import { conceptForAward } from '../src/platform/codex.ts'
 import { weeks } from '../src/platform/curriculum.ts'
 import { lessonContinuation } from '../src/platform/links.ts'
 import { getResourcePage } from '../src/platform/resource-catalog.ts'
-import { renderResourcePage } from '../src/platform/resources.ts'
+import { renderResourceResults } from '../src/platform/resources.ts'
 import { searchDestinations } from '../src/platform/search.ts'
 import { questHref, renderConceptSheet } from '../src/platform/views.ts'
 import {
@@ -69,9 +69,8 @@ test('ASC02 week, numa-first-touch scenario, asc02-numa-roofline, and kernel-roo
     ],
   )
 
-  const asc02Resource = getResourcePage('asc27-memory-numa')
-  assert.ok(asc02Resource)
-  assert.match(renderResourcePage(asc02Resource), /href="#weeks\/asc27-memory-numa"[^>]*>Follow in Weeks/)
+  assert.equal(getResourcePage('asc27-memory-numa'), undefined)
+  assert.doesNotMatch(renderResourceResults('all').html, /ASC02: Memory Wall, NUMA &amp; Roofline|asc27-memory-numa/)
 
   for (const cid of ['cpu-sockets', 'host-memory'] as const) {
     const sheet = renderConceptSheet(getEntry(cid)!)
