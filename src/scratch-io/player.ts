@@ -10,7 +10,7 @@ import {
 export const lesson: StageScenarioOptions<ScratchIoVariant> = {
   id: 'scratch-io',
   title: 'Scratch vs. /home I/O behavior',
-  subtitle: 'Inode quotas, small-file metadata stalls on /home, parallel /scratch streaming, and summary staging',
+  subtitle: 'Inode quotas, small-file metadata stalls on /home, all-flash /scratch streaming, and summary staging',
   diagramLabel: 'Interactive /home vs. /scratch checkpoint I/O diagram',
   steps: scratchIoSteps,
   variants: {
@@ -22,7 +22,7 @@ export const lesson: StageScenarioOptions<ScratchIoVariant> = {
     ],
   },
   footer: {
-    note: 'Published HPC4 storage retention · illustrative sandbox inode cap (50k vs. 2.0M)',
+    note: 'Published HPC4 storage policy (200G /home NFS vs. 500G all-flash SSD /scratch, 60d purge) · illustrative sandbox inode caps & wait rates',
     sourceLabel: 'HPC4 storage policy',
     sourceHref: evidence.storageSource,
   },

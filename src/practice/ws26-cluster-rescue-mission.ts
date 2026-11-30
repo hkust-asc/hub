@@ -33,6 +33,8 @@ srun gpu_train --steps 250 --ckpt-dir "$CKPT_DIR" --summary-out "$SUMMARY"
 `
 
 const SUMMARY_PATH = '/home/cadet/rescue/verified_summary.txt'
+const WS26_AUDIT_LOG_PATH = '/var/run/ws26-events.log'
+
 const FILE_READERS = new Set([
   'cat',
   'head',
@@ -51,11 +53,160 @@ const FILE_READERS = new Set([
   'view',
 ])
 
+const STDIN_READERS = new Set([
+  'cat',
+  'head',
+  'tail',
+  'less',
+  'more',
+  'grep',
+  'egrep',
+  'fgrep',
+  'awk',
+  'sed',
+  'wc',
+  'sort',
+  'uniq',
+  'cut',
+  'tr',
+  'nl',
+  'od',
+  'read',
+])
+
+const WS26_SHELL_AUDIT_PROFILE = `# Lmod & Slurm audit shell initialization (/etc/profile.d/lmod.sh)
+__ws26_log_event() {
+  printf '%s\\n' "$1" >> ${WS26_AUDIT_LOG_PATH} 2>/dev/null || true
+}
+
+module() {
+  case "\${1:-avail}" in
+    load|add|unload|rm|del|swap|switch|purge|reset)
+      local __lmod_eval_script __rc
+      __lmod_eval_script="$(__lmod_eval "$@")" || return $?
+      eval "$__lmod_eval_script"
+      __rc=$?
+      if [ "$__rc" -eq 0 ] && [ -n "\${SLURM_JOB_ID:-}" ] && [ -z "\${__HPC_PREV_EXIT+x}" ]; then
+        case "\${1:-}" in
+          load|add|swap|switch)
+            __ws26_log_event "LMOD	\${SLURM_JOB_ID}	\${LOADEDMODULES:-}"
+            ;;
+        esac
+      fi
+      return "$__rc"
+      ;;
+    *)
+      __lmod_eval "$@"
+      ;;
+  esac
+}
+
+ml() {
+  if [ "$#" -eq 0 ]; then
+    __lmod_eval list
+    return $?
+  fi
+  case "$1" in
+    avail|av|spider|list|show|display|help|-h|--help|load|add|unload|rm|del|swap|switch|purge|reset)
+      module "$@"
+      ;;
+    *)
+      local __lmod_eval_script __rc
+      __lmod_eval_script="$(__lmod_eval ml "$@")" || return $?
+      eval "$__lmod_eval_script"
+      __rc=$?
+      if [ "$__rc" -eq 0 ] && [ -n "\${SLURM_JOB_ID:-}" ] && [ -z "\${__HPC_PREV_EXIT+x}" ]; then
+        __ws26_log_event "LMOD	\${SLURM_JOB_ID}	\${LOADEDMODULES:-}"
+      fi
+      return "$__rc"
+      ;;
+  esac
+}
+
+logout() {
+  exit "\${1:-0}"
+}
+
+spack() {
+  case "\${1:-help}" in
+    load|unload)
+      local __spack_arg __is_help=0 __is_sh=0 __rc
+      for __spack_arg in "$@"; do
+        if [ "$__spack_arg" = "-h" ] || [ "$__spack_arg" = "--help" ]; then
+          __is_help=1
+        elif [ "$__spack_arg" = "--sh" ]; then
+          __is_sh=1
+        fi
+      done
+      if [ "$__is_help" -eq 1 ]; then
+        __spack_eval "$@"
+        return $?
+      fi
+      if [ "$__is_sh" -eq 1 ]; then
+        __spack_eval "$@"
+        __rc=$?
+        if [ "$__rc" -eq 0 ] && [ "\${1:-}" = "load" ] && [ -n "\${SLURM_JOB_ID:-}" ] && [ -z "\${__HPC_PREV_EXIT+x}" ]; then
+          __ws26_log_event "SPACK	\${SLURM_JOB_ID}"
+        fi
+        return "$__rc"
+      fi
+      local __spack_eval_script
+      __spack_eval_script="$(__spack_eval "$@")" || return $?
+      eval "$__spack_eval_script"
+      __rc=$?
+      if [ "$__rc" -eq 0 ] && [ "\${1:-}" = "load" ] && [ -n "\${SLURM_JOB_ID:-}" ] && [ -z "\${__HPC_PREV_EXIT+x}" ]; then
+        __ws26_log_event "SPACK	\${SLURM_JOB_ID}"
+      fi
+      return "$__rc"
+      ;;
+    *)
+      __spack_eval "$@"
+      ;;
+  esac
+}
+
+sbatch() {
+  local __out __rc __jid
+  __out="$(command sbatch "$@")"
+  __rc=$?
+  [ -n "$__out" ] && printf '%s\\n' "$__out"
+  if [ "$__rc" -eq 0 ]; then
+    case "$__out" in
+      *"Submitted batch job "*)
+        __jid="\${__out#*Submitted batch job }"
+        __jid="\${__jid%%[!0-9]*}"
+        if [ -n "$__jid" ]; then
+          __ws26_log_event "SUBMIT	\${__jid}	\${BASH_HISTORY:-[]}"
+        fi
+        ;;
+    esac
+  fi
+  return "$__rc"
+}
+
+sacct() {
+  local __out __rc __arg __help=0
+  for __arg in "$@"; do
+    if [ "$__arg" = "-h" ] || [ "$__arg" = "--help" ]; then
+      __help=1
+    fi
+  done
+  __out="$(command sacct "$@")"
+  __rc=$?
+  [ -n "$__out" ] && printf '%s\\n' "$__out"
+  if [ "$__rc" -eq 0 ] && [ "$__help" -eq 0 ]; then
+    __ws26_log_event "SACCT	\${BASH_HISTORY:-[]}"
+  fi
+  return "$__rc"
+}
+`
+
 function normalizeSandboxPath(cwd: string, rawArg: string): string {
   let p = rawArg.trim()
-  if (p === '~') p = '/home/cadet'
+  if (p === '~' || p === '$HOME' || p === '${HOME}') p = '/home/cadet'
   else if (p.startsWith('~/')) p = `/home/cadet/${p.slice(2)}`
   else if (p.startsWith('$HOME/')) p = `/home/cadet/${p.slice(6)}`
+  else if (p.startsWith('${HOME}/')) p = `/home/cadet/${p.slice(8)}`
   if (!p.startsWith('/')) p = `${cwd}/${p}`
   const parts: string[] = []
   for (const seg of p.split('/')) {
@@ -66,43 +217,287 @@ function normalizeSandboxPath(cwd: string, rawArg: string): string {
   return `/${parts.join('/')}`
 }
 
-function commandReadsFile(commandLine: string, cwd: string, targetPath: string): boolean {
-  const isHelp = (arg: string) => arg === '-h' || arg === '--help'
-  const redirectMatch = /<\s*(['"]?)([^\s'";|&>]+)\1/g
-  let m: RegExpExecArray | null
-  while ((m = redirectMatch.exec(commandLine)) !== null) {
-    if (normalizeSandboxPath(cwd, m[2]!) === targetPath) return true
+interface ParsedCommandSegment {
+  readonly argv: readonly string[]
+  readonly stdinRedirects: readonly string[]
+}
+
+/**
+ * Quote- and escape-aware command segment & redirection parser.
+ * Separates unquoted input redirections (`<`, `0<`, `<>`) from command arguments
+ * so quoted strings (`echo '< file'`) or output redirects (`> file`) are never
+ * mistaken for file reads.
+ */
+function parseCommandSegments(commandLine: string): ParsedCommandSegment[] {
+  type LexToken =
+    | { readonly kind: 'word'; readonly value: string }
+    | { readonly kind: 'redir'; readonly op: string; readonly fd: number }
+
+  const segments: ParsedCommandSegment[] = []
+  let tokens: LexToken[] = []
+  let token = ''
+  let quote: "'" | '"' | null = null
+  let escaped = false
+  let tokenStarted = false
+  let tokenQuoted = false
+
+  const flushWord = () => {
+    if (tokenStarted) {
+      tokens.push({ kind: 'word', value: token })
+      token = ''
+      tokenStarted = false
+      tokenQuoted = false
+    }
   }
 
-  for (const seg of parseInvokedCommands(commandLine)) {
-    if (seg.some(isHelp) || seg.length < 2) continue
-    const cmd = seg[0]!.split('/').at(-1)!
-    if (!FILE_READERS.has(cmd)) continue
-    let afterDashDash = false
-    for (let i = 1; i < seg.length; i++) {
-      const tok = seg[i]!
-      if (!afterDashDash && tok === '--') {
-        afterDashDash = true
+  const flushSegment = () => {
+    flushWord()
+    if (!tokens.length) return
+    const rawArgv: string[] = []
+    const stdinRedirects: string[] = []
+    for (let idx = 0; idx < tokens.length; idx++) {
+      const tok = tokens[idx]!
+      if (tok.kind === 'redir') {
+        const next = tokens[idx + 1]
+        if (next?.kind === 'word') {
+          if ((tok.op === '<' || tok.op === '<>') && tok.fd === 0) {
+            stdinRedirects.push(next.value)
+          }
+          idx++
+        }
+      } else {
+        rawArgv.push(tok.value)
+      }
+    }
+    tokens = []
+    let start = 0
+    if (rawArgv[start] === 'env') start++
+    while (start < rawArgv.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(rawArgv[start]!)) {
+      start++
+    }
+    const argv = rawArgv.slice(start)
+    if (argv.length > 0 || stdinRedirects.length > 0) {
+      segments.push({ argv, stdinRedirects })
+    }
+  }
+
+  for (let i = 0; i < commandLine.length; i++) {
+    const ch = commandLine[i]!
+    if (escaped) {
+      token += ch
+      tokenStarted = true
+      tokenQuoted = true
+      escaped = false
+      continue
+    }
+    if (ch === '\\' && quote !== "'") {
+      escaped = true
+      tokenStarted = true
+      tokenQuoted = true
+      continue
+    }
+    if (quote) {
+      if (ch === quote) quote = null
+      else token += ch
+      tokenStarted = true
+      tokenQuoted = true
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      tokenStarted = true
+      tokenQuoted = true
+      continue
+    }
+    if (ch === '\n' || ch === ';') {
+      flushSegment()
+      continue
+    }
+    if (/\s/.test(ch)) {
+      flushWord()
+      continue
+    }
+    if (ch === '&' && commandLine[i + 1] === '>') {
+      flushWord()
+      if (commandLine[i + 2] === '>') {
+        tokens.push({ kind: 'redir', op: '&>>', fd: 1 })
+        i += 2
+      } else {
+        tokens.push({ kind: 'redir', op: '&>', fd: 1 })
+        i += 1
+      }
+      continue
+    }
+    if (ch === '|' || ch === '&') {
+      if (commandLine[i + 1] === ch) i++
+      flushSegment()
+      continue
+    }
+    if (ch === '<' || ch === '>') {
+      let fd: number | undefined
+      if (tokenStarted && !tokenQuoted && /^\d+$/.test(token)) {
+        fd = Number.parseInt(token, 10)
+        token = ''
+        tokenStarted = false
+      } else {
+        flushWord()
+      }
+      if (ch === '<') {
+        const defaultFd = fd ?? 0
+        if (commandLine.slice(i, i + 3) === '<<<') {
+          tokens.push({ kind: 'redir', op: '<<<', fd: defaultFd })
+          i += 2
+        } else if (commandLine.slice(i, i + 3) === '<<-') {
+          tokens.push({ kind: 'redir', op: '<<-', fd: defaultFd })
+          i += 2
+        } else if (commandLine[i + 1] === '<') {
+          tokens.push({ kind: 'redir', op: '<<', fd: defaultFd })
+          i += 1
+        } else if (commandLine[i + 1] === '&') {
+          tokens.push({ kind: 'redir', op: '<&', fd: defaultFd })
+          i += 1
+        } else if (commandLine[i + 1] === '>') {
+          tokens.push({ kind: 'redir', op: '<>', fd: defaultFd })
+          i += 1
+        } else {
+          tokens.push({ kind: 'redir', op: '<', fd: defaultFd })
+        }
+      } else {
+        const defaultFd = fd ?? 1
+        if (commandLine[i + 1] === '>' || commandLine[i + 1] === '&' || commandLine[i + 1] === '|') {
+          tokens.push({ kind: 'redir', op: `>${commandLine[i + 1]}`, fd: defaultFd })
+          i += 1
+        } else {
+          tokens.push({ kind: 'redir', op: '>', fd: defaultFd })
+        }
+      }
+      continue
+    }
+    token += ch
+    tokenStarted = true
+  }
+  flushSegment()
+  return segments
+}
+
+function segmentReadsFile(seg: ParsedCommandSegment, cwd: string, targetPath: string): boolean {
+  const isHelp = (arg: string) => arg === '-h' || arg === '--help'
+  if (seg.argv.some(isHelp) || seg.argv.length === 0) return false
+  const cmd = seg.argv[0]!.split('/').at(-1)!
+
+  if (
+    STDIN_READERS.has(cmd) &&
+    seg.stdinRedirects.some(raw => normalizeSandboxPath(cwd, raw) === targetPath)
+  ) {
+    return true
+  }
+
+  if (!FILE_READERS.has(cmd) || seg.argv.length < 2) return false
+
+  let afterDashDash = false
+  let hasExplicitScriptOrPattern = false
+  const positionals: string[] = []
+
+  for (let i = 1; i < seg.argv.length; i++) {
+    const tok = seg.argv[i]!
+    if (!afterDashDash && tok === '--') {
+      afterDashDash = true
+      continue
+    }
+    if (!afterDashDash && tok.startsWith('-') && tok !== '-') {
+      if (
+        (cmd === 'grep' || cmd === 'egrep' || cmd === 'fgrep' || cmd === 'sed') &&
+        (tok === '-e' || tok === '-f' || tok.startsWith('--regexp=') || tok.startsWith('--file='))
+      ) {
+        hasExplicitScriptOrPattern = true
+        if ((tok === '-e' || tok === '-f') && i + 1 < seg.argv.length) i++
         continue
       }
-      if (!afterDashDash && tok.startsWith('-')) continue
-      const cleanTok = tok.split('>')[0]!.trim()
-      if (cleanTok && normalizeSandboxPath(cwd, cleanTok) === targetPath) {
-        return true
+      if (cmd === 'awk' && (tok === '-f' || tok === '-v') && i + 1 < seg.argv.length) {
+        if (tok === '-f') hasExplicitScriptOrPattern = true
+        i++
+        continue
+      }
+      if (
+        (cmd === 'head' || cmd === 'tail') &&
+        (tok === '-n' || tok === '-c') &&
+        i + 1 < seg.argv.length
+      ) {
+        i++
+      }
+      continue
+    }
+    positionals.push(tok)
+  }
+
+  const consumesLeadingExpression =
+    !hasExplicitScriptOrPattern &&
+    (cmd === 'grep' || cmd === 'egrep' || cmd === 'fgrep' || cmd === 'sed' || cmd === 'awk')
+  const fileOperands = consumesLeadingExpression ? positionals.slice(1) : positionals
+  return fileOperands.some(op => normalizeSandboxPath(cwd, op) === targetPath)
+}
+
+export function commandReadsFile(commandLine: string, cwd: string, targetPath: string): boolean {
+  return parseCommandSegments(commandLine).some(seg => segmentReadsFile(seg, cwd, targetPath))
+}
+
+interface Ws26AuditEvents {
+  readonly submitEventByJobId: ReadonlyMap<number, { readonly eventIdx: number; readonly cmdIdx: number }>
+  readonly sacctEvents: readonly { readonly eventIdx: number; readonly cmdIdx: number }[]
+  readonly lmodCudaJobs: ReadonlySet<number>
+  readonly spackLoadJobs: ReadonlySet<number>
+}
+
+function parseHistoryCommandIndex(rawHistoryJson: string): number {
+  try {
+    const parsed: unknown = JSON.parse(rawHistoryJson)
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed.length - 1 : -1
+  } catch {
+    return -1
+  }
+}
+
+function parseWs26AuditLog(rawLog: string): Ws26AuditEvents {
+  const submitEventByJobId = new Map<number, { eventIdx: number; cmdIdx: number }>()
+  const sacctEvents: { eventIdx: number; cmdIdx: number }[] = []
+  const lmodCudaJobs = new Set<number>()
+  const spackLoadJobs = new Set<number>()
+
+  const lines = rawLog.split('\n')
+  for (let eventIdx = 0; eventIdx < lines.length; eventIdx++) {
+    const line = lines[eventIdx]
+    if (!line) continue
+    const firstTab = line.indexOf('\t')
+    if (firstTab < 0) continue
+    const kind = line.slice(0, firstTab)
+    const rest = line.slice(firstTab + 1)
+
+    if (kind === 'SUBMIT') {
+      const secondTab = rest.indexOf('\t')
+      if (secondTab < 0) continue
+      const jobId = Number.parseInt(rest.slice(0, secondTab), 10)
+      const cmdIdx = parseHistoryCommandIndex(rest.slice(secondTab + 1))
+      if (Number.isFinite(jobId)) {
+        submitEventByJobId.set(jobId, { eventIdx, cmdIdx })
+      }
+    } else if (kind === 'SACCT') {
+      sacctEvents.push({ eventIdx, cmdIdx: parseHistoryCommandIndex(rest) })
+    } else if (kind === 'LMOD') {
+      const secondTab = rest.indexOf('\t')
+      const jobId = Number.parseInt(secondTab >= 0 ? rest.slice(0, secondTab) : rest, 10)
+      const loaded = secondTab >= 0 ? rest.slice(secondTab + 1) : ''
+      if (Number.isFinite(jobId) && loaded.split(':').includes('cuda/12.8')) {
+        lmodCudaJobs.add(jobId)
+      }
+    } else if (kind === 'SPACK') {
+      const jobId = Number.parseInt(rest, 10)
+      if (Number.isFinite(jobId)) {
+        spackLoadJobs.add(jobId)
       }
     }
   }
-  return false
-}
 
-function scriptUsesReproducibleModuleLoad(scriptText: string): boolean {
-  const activeLines = scriptText
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .filter(l => l.length > 0 && !l.startsWith('#'))
-    .join('\n')
-  if (/\bspack\s+load\b/.test(activeLines)) return false
-  return /\b(?:module\s+(?:load|add)|ml)\b/.test(activeLines)
+  return { submitEventByJobId, sacctEvents, lmodCudaJobs, spackLoadJobs }
 }
 
 export const ws26ClusterRescueMission: MissionSpec = {
@@ -120,6 +515,8 @@ export const ws26ClusterRescueMission: MissionSpec = {
     initialContent: STARTER_WS26_RESCUE_SCRIPT,
   },
   seedFiles: {
+    '/etc/profile.d/lmod.sh': WS26_SHELL_AUDIT_PROFILE,
+    [WS26_AUDIT_LOG_PATH]: '',
     '/home/cadet/rescue/README.txt': [
       'Week 02 Cluster Rescue Brief',
       '============================',
@@ -237,6 +634,8 @@ export const ws26ClusterRescueMission: MissionSpec = {
     const ckptMatch = /^ckpt_dir=(\/scratch\/cadet\/rescue\/\S+)$/m.exec(summaryText)
     const summaryCkptDir = ckptMatch?.[1] ?? null
 
+    const auditEvents = parseWs26AuditLog((await state.readFile(WS26_AUDIT_LOG_PATH)) ?? '')
+
     const matchingBatchJob =
       summaryJobId !== null && summaryHost !== null
         ? state.jobs.find(
@@ -255,9 +654,19 @@ export const ws26ClusterRescueMission: MissionSpec = {
           )
         : undefined
 
-    const scriptContent = matchingBatchJob
-      ? ((await state.readFile(matchingBatchJob.scriptPath)) ?? '')
+    const jobStdout = matchingBatchJob
+      ? ((await state.readFile(matchingBatchJob.stdoutPath)) ?? '')
       : ''
+    const jobStderr =
+      matchingBatchJob && matchingBatchJob.stderrPath !== matchingBatchJob.stdoutPath
+        ? ((await state.readFile(matchingBatchJob.stderrPath)) ?? '')
+        : ''
+    const usedReproducibleLmodInBatch =
+      matchingBatchJob !== undefined &&
+      auditEvents.lmodCudaJobs.has(matchingBatchJob.id) &&
+      !auditEvents.spackLoadJobs.has(matchingBatchJob.id) &&
+      !/Warning:\s*"spack load\b/.test(`${jobStdout}\n${jobStderr}`)
+
     const ckptOnScratchExists =
       summaryCkptDir !== null ? await state.isDirectory(summaryCkptDir) : false
 
@@ -268,7 +677,7 @@ export const ws26ClusterRescueMission: MissionSpec = {
     const rescuedBatch =
       matchingBatchJob !== undefined &&
       expectedGpus !== null &&
-      scriptUsesReproducibleModuleLoad(scriptContent) &&
+      usedReproducibleLmodInBatch &&
       ckptOnScratchExists &&
       !hasLeakedHomeShards &&
       summaryText.includes('cuda_toolkit=cuda-12.8') &&
@@ -277,45 +686,49 @@ export const ws26ClusterRescueMission: MissionSpec = {
       summaryText.includes('shards_written=1000') &&
       summaryText.includes('[PASS]')
 
-    const batchJobs = state.jobs.filter(
-      j => j.stdoutPath !== '(srun)' && j.stdoutPath !== '(interactive pty)',
-    )
-    const sbatchCmdIndices: number[] = []
-    state.commands.forEach((rec, idx) => {
-      if (rec.exitCode !== 0) return
-      const submitted = parseInvokedCommands(rec.command).some(
-        seg => seg[0] === 'sbatch' && !isHelpFlag('sbatch', seg),
-      )
-      if (submitted) sbatchCmdIndices.push(idx)
-    })
-    const batchOrdinal =
+    const submitEvent =
       matchingBatchJob !== undefined
-        ? batchJobs.findIndex(j => j.id === matchingBatchJob.id)
-        : -1
-    const matchingSbatchCmdIdx =
-      batchOrdinal >= 0 ? (sbatchCmdIndices[batchOrdinal] ?? -1) : -1
+        ? auditEvents.submitEventByJobId.get(matchingBatchJob.id)
+        : undefined
+    const matchingSbatchCmdIdx = submitEvent?.cmdIdx ?? -1
 
     const ranSacctAfter =
       rescuedBatch &&
-      matchingSbatchCmdIdx >= 0 &&
-      state.commands.some(
-        (rec, idx) =>
-          idx > matchingSbatchCmdIdx &&
-          rec.exitCode === 0 &&
-          parseInvokedCommands(rec.command).some(
-            seg => seg[0] === 'sacct' && !isHelpFlag('sacct', seg),
-          ),
-      )
+      submitEvent !== undefined &&
+      (auditEvents.sacctEvents.some(ev => ev.eventIdx > submitEvent.eventIdx) ||
+        (matchingSbatchCmdIdx >= 0 &&
+          state.commands.some(
+            (rec, idx) =>
+              idx > matchingSbatchCmdIdx &&
+              rec.exitCode === 0 &&
+              parseInvokedCommands(rec.command).some(
+                seg => seg[0] === 'sacct' && !isHelpFlag('sacct', seg),
+              ),
+          )))
 
     const readSummaryAfter =
       rescuedBatch &&
       matchingSbatchCmdIdx >= 0 &&
-      state.commands.some(
-        (rec, idx) =>
-          idx > matchingSbatchCmdIdx &&
-          rec.exitCode === 0 &&
-          commandReadsFile(rec.command, rec.cwd, SUMMARY_PATH),
-      )
+      state.commands.some((rec, idx) => {
+        if (rec.exitCode !== 0) return false
+        if (idx > matchingSbatchCmdIdx) {
+          return commandReadsFile(rec.command, rec.cwd, SUMMARY_PATH)
+        }
+        if (idx === matchingSbatchCmdIdx) {
+          const segs = parseCommandSegments(rec.command)
+          let lastSbatchSeg = -1
+          segs.forEach((seg, sIdx) => {
+            if (seg.argv[0] === 'sbatch' && !isHelpFlag('sbatch', seg.argv)) {
+              lastSbatchSeg = sIdx
+            }
+          })
+          return (
+            lastSbatchSeg >= 0 &&
+            segs.slice(lastSbatchSeg + 1).some(seg => segmentReadsFile(seg, rec.cwd, SUMMARY_PATH))
+          )
+        }
+        return false
+      })
 
     const verifiedAccounting = ranSacctAfter && readSummaryAfter
 

@@ -62,12 +62,12 @@ const partDetails: Record<ScratchIoEntity, StagePartInfo> = {
   'home-fs': {
     name: '/home/<user> (Backed-up NFS)',
     role: 'Durable source, configs & compact results',
-    detail: '200 GB capacity with 14-day snapshots and a tight 50,000-inode cap. Built for scripts, source repos, and final summaries—never thousands of checkpoint shards.',
+    detail: 'Published HPC4 policy: 200 GB per-user NFS quota with 14-day backup snapshots. Sandbox models an illustrative 50,000-inode cap so small-file checkpoint storms fail fast.',
   },
   'scratch-fs': {
-    name: '/scratch/<user> (Parallel Lustre)',
-    role: 'High-throughput job & checkpoint storage',
-    detail: '500 GB striped parallel storage with 2,000,000 inodes and a 60-day inactivity purge (not backed up). Built for multi-rank checkpoints, logs, and intermediate datasets.',
+    name: '/scratch/<user> (All-flash SSD scratch)',
+    role: 'High-speed job & checkpoint storage',
+    detail: 'Published HPC4 policy: 500 GB per-user quota on HPC4’s 500 TB all-flash SSD NFS tier (not backed up, 60-day inactivity purge). Sandbox models an illustrative 2,000,000-inode cap.',
   },
 }
 
@@ -199,9 +199,9 @@ export const scratchIoWires: readonly StageWireSpec<ScratchIoWire, ScratchIoEnti
     wideVia: [[500, 224], [676, 224]],
     compactVia: [[139, 322], [282, 322]],
     part: {
-      name: 'Parallel checkpoint stream -> /scratch',
-      role: 'Striped Lustre OST writes',
-      detail: 'Streaming 1,000 checkpoint shards to /scratch/cadet distributes writes across parallel object storage targets without threatening /home quotas.',
+      name: 'Checkpoint stream -> /scratch',
+      role: 'Dedicated all-flash SSD scratch writes',
+      detail: 'Streaming 1,000 checkpoint shards to /scratch/cadet targets HPC4’s unbacked all-flash SSD scratch tier without contending on snapshot-protected /home.',
     },
   },
   {
@@ -342,7 +342,7 @@ export function evaluateScratchIoFrame(
               : [
                   { kind: 'kv', key: 'Bytes', value: '18G / 500G (482G free)', tone: 'green' },
                   { kind: 'kv', key: 'Inodes', value: '1,240 / 2,000,000', tone: 'green' },
-                  { kind: 'meter', value: 0.04, label: 'Parallel OSTs', tone: 'green' },
+                { kind: 'meter', value: 0.04, label: 'All-flash SSD', tone: 'green' },
                 ],
           },
         },
@@ -375,7 +375,7 @@ export function evaluateScratchIoFrame(
         return {
           eyebrow: 'Step 2 · Multi-rank checkpoint stream (/scratch variant)',
           title: 'Streaming 1,000 shards to /scratch keeps GPUs busy',
-          body: 'Pointing --ckpt-dir at /scratch/cadet/rescue/ckpt sends all 4 × 250 per-step shard writes across Lustre parallel storage targets, avoiding metadata serialization on backed-up /home.',
+          body: 'Pointing --ckpt-dir at /scratch/cadet/rescue/ckpt sends all 4 × 250 per-step shard writes to HPC4’s dedicated all-flash SSD /scratch tier, avoiding snapshot journal overhead and tight quotas on backed-up /home (step-wait rates illustrative).',
           variantLabels,
           panel: {
             label: 'gpu01 · 4-rank training step',
@@ -386,12 +386,12 @@ export function evaluateScratchIoFrame(
             ],
           },
           changes: [
-            { kind: 'add', text: '4 ranks stream 1,000 shards in parallel to /scratch/cadet/ckpt' },
+            { kind: 'add', text: '4 ranks stream 1,000 shards to all-flash /scratch/cadet/ckpt' },
             { kind: 'change', text: '/home metadata queue and 14-day snapshots remain untouched' },
           ],
           hud: [
-            { label: 'Target mount', value: '/scratch (parallel)', tone: 'good' },
-            { label: 'Metadata queue', value: 'striped · low wait', tone: 'good' },
+            { label: 'Target mount', value: '/scratch (all-flash)', tone: 'good' },
+            { label: 'Write path', value: 'unbacked · low wait', tone: 'good' },
             { label: 'GPU rate', value: '1,843 samp/s', tone: 'good' },
           ],
           entities: {
@@ -412,7 +412,7 @@ export function evaluateScratchIoFrame(
                   ]
                 : [
                     { kind: 'kv', key: 'Throughput', value: '1,843 samp/s', tone: 'green', highlight: true },
-                    { kind: 'kv', key: 'I/O wait', value: '< 2% (striped)', tone: 'green' },
+                    { kind: 'kv', key: 'I/O wait', value: '< 2% (all-flash)', tone: 'green' },
                     { kind: 'code', text: 'GPUs #0–3 stay fed', tone: 'muted' },
                   ],
             },
@@ -438,7 +438,7 @@ export function evaluateScratchIoFrame(
                 : [
                     { kind: 'kv', key: 'Streamed', value: '1,000 .pt shards', tone: 'green', highlight: true },
                     { kind: 'kv', key: 'Inodes', value: '2,240 / 2,000,000', tone: 'green' },
-                    { kind: 'meter', value: 0.06, label: 'Striped OSTs', tone: 'green' },
+                    { kind: 'meter', value: 0.06, label: 'All-flash SSD', tone: 'green' },
                   ],
             },
           },
@@ -749,7 +749,7 @@ export function evaluateScratchIoFrame(
             tone: 'blue',
             rows: compact
               ? [
-                  { kind: 'code', text: 'rm -rf ~/rescue/ckpt' },
+                  { kind: 'code', text: 'rm -rf ~/rescue/checkpoints' },
                   { kind: 'code', text: 'mkdir -p /scratch/...', tone: 'green' },
                 ]
               : [

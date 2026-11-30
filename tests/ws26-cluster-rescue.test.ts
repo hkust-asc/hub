@@ -17,8 +17,10 @@ import {
   WS26_CLUSTER_RESCUE_CARDS,
   WS26_CLUSTER_RESCUE_ID,
   clearWs26ClusterRescueStorage,
+  commandReadsFile,
   ws26ClusterRescueMission,
 } from '../src/practice/ws26-cluster-rescue-mission.ts'
+import { evaluateScratchIoFrame, scratchIoStageSpec } from '../src/scratch-io/story.ts'
 
 test('Week 02 (ws26-02-cluster), two-track #weeks grouping, and ASC02 foundation cross-links hold cleanly', () => {
   const rescueRoute = parseRoute('#practice/ws26-cluster-rescue')
@@ -185,4 +187,120 @@ srun gpu_train --steps 250 --ckpt-dir /scratch/cadet/rescue/checkpoints --summar
   assert.ok(store.state.completed.includes(WS26_CLUSTER_RESCUE_ID))
   clearWs26ClusterRescueStorage(fakeStorage)
   assert.equal(backing.has(`${SANDBOX_STORAGE_PREFIX}:draft:ws26-cluster-rescue`), false)
+})
+
+test('ws26-cluster-rescue quote-aware summary reads, per-job Lmod provenance, and chained/partial sbatch ordering', async () => {
+  const cwd = '/home/cadet/rescue'
+  const summary = '/home/cadet/rescue/verified_summary.txt'
+
+  // Comment 1 regressions: quoted redirects, non-reader redirects, here-strings, output redirects, and grep patterns must not count as reads
+  assert.equal(commandReadsFile("echo '< /home/cadet/rescue/verified_summary.txt'", cwd, summary), false)
+  assert.equal(commandReadsFile('echo "< ~/rescue/verified_summary.txt"', cwd, summary), false)
+  assert.equal(commandReadsFile('echo < ~/rescue/verified_summary.txt', cwd, summary), false)
+  assert.equal(commandReadsFile('cat <<< /home/cadet/rescue/verified_summary.txt', cwd, summary), false)
+  assert.equal(commandReadsFile('cat README.txt > /home/cadet/rescue/verified_summary.txt', cwd, summary), false)
+  assert.equal(commandReadsFile("grep '/home/cadet/rescue/verified_summary.txt' README.txt", cwd, summary), false)
+
+  // Genuine file operands and stdin redirections into real readers count
+  assert.equal(commandReadsFile('cat < ~/rescue/verified_summary.txt', cwd, summary), true)
+  assert.equal(commandReadsFile('grep PASS ~/rescue/verified_summary.txt', cwd, summary), true)
+  assert.equal(commandReadsFile('grep -e PASS verified_summary.txt', cwd, summary), true)
+  assert.equal(commandReadsFile('head -n 5 "${HOME}/rescue/verified_summary.txt"', cwd, summary), true)
+
+  const rescuedScript = `#!/bin/bash
+#SBATCH --job-name=ddp-a30
+#SBATCH --partition=gpu-a30
+#SBATCH --nodes=1
+#SBATCH --ntasks=4
+#SBATCH --cpus-per-task=4
+#SBATCH --gpus-per-task=1
+#SBATCH --time=00:15:00
+#SBATCH --output=/scratch/cadet/rescue/slurm-%j.out
+
+module load cuda/12.8
+srun gpu_train --steps 250 --ckpt-dir /scratch/cadet/rescue/checkpoints --summary-out /home/cadet/rescue/verified_summary.txt
+`
+
+  // Session A: chained submissions (`sbatch a; sbatch a`) + post-run edits to train_ddp.sbatch + quoted `< summary` spoof check
+  const sessionA = new SandboxSession({
+    mission: ws26ClusterRescueMission,
+    slurmDelaysMs: { pending: 0, run: 0 },
+  })
+  await sessionA.ready()
+  await sessionA.run('sinfo -Nl && spack find -p && module show cuda/12.8')
+  await sessionA.run('df -h && quota -s && mkdir -p /scratch/cadet/rescue')
+  await sessionA.writeFile(ws26ClusterRescueMission.editableFile.path, rescuedScript)
+
+  // Two submissions on one command line produce two jobs in one commandLog entry
+  await sessionA.run('sbatch train_ddp.sbatch; sbatch train_ddp.sbatch')
+  await sessionA.flushJobs()
+  assert.equal(sessionA.jobs.length, 2)
+
+  // Comment 2 regression: editing train_ddp.sbatch after the run finishes must NOT invalidate rescuedBatch
+  await sessionA.writeFile(
+    ws26ClusterRescueMission.editableFile.path,
+    rescuedScript.replace('module load cuda/12.8', '# experimenting after run'),
+  )
+  let evalA = (await sessionA.evaluateMission())!
+  assert.equal(evalA.checkpoints[2]?.passed, true)
+  assert.equal(evalA.checkpoints[3]?.passed, false)
+
+  // Quoted `< summary` with sacct must not complete Checkpoint 4
+  await sessionA.run("sacct && echo '< /home/cadet/rescue/verified_summary.txt'")
+  evalA = (await sessionA.evaluateMission())!
+  assert.equal(evalA.checkpoints[3]?.passed, false)
+
+  // Real summary read completes Checkpoint 4 despite the earlier two-sbatch line
+  await sessionA.run('cat < ~/rescue/verified_summary.txt')
+  evalA = (await sessionA.evaluateMission())!
+  assert.equal(evalA.completed, true, evalA.summary)
+
+  // Session B: earlier failed sbatch + premature sacct + compound `sbatch train_ddp.sbatch; sbatch missing.sbatch` (nonzero line exit)
+  const sessionB = new SandboxSession({
+    mission: ws26ClusterRescueMission,
+    slurmDelaysMs: { pending: 0, run: 0 },
+  })
+  await sessionB.ready()
+  await sessionB.run('sinfo && spack info cuda && module show cuda/12.8')
+  await sessionB.run('df -h && quota -s && mkdir -p /scratch/cadet/rescue')
+
+  // Earlier failed sbatch creates 0 jobs; premature sacct runs BEFORE the real submission
+  await sessionB.run('sbatch missing.sbatch')
+  await sessionB.run('sacct')
+
+  // Editing script after a `spack load` run without resubmitting must NOT spoof Checkpoint 3
+  await sessionB.writeFile(
+    ws26ClusterRescueMission.editableFile.path,
+    rescuedScript.replace('module load cuda/12.8', 'spack load cuda@12.8'),
+  )
+  await sessionB.run('sbatch train_ddp.sbatch')
+  await sessionB.flushJobs()
+  await sessionB.writeFile(ws26ClusterRescueMission.editableFile.path, rescuedScript)
+  assert.equal((await sessionB.evaluateMission())!.checkpoints[2]?.passed, false)
+
+  // Submit rescued script on a compound line whose final segment fails (overall exitCode !== 0)
+  const compoundRes = await sessionB.run('sbatch train_ddp.sbatch; sbatch missing.sbatch')
+  assert.notEqual(compoundRes.exitCode, 0)
+  await sessionB.flushJobs()
+
+  let evalB = (await sessionB.evaluateMission())!
+  assert.equal(evalB.checkpoints[2]?.passed, true)
+  // Premature sacct from before this submission must NOT count
+  await sessionB.run('cat ~/rescue/verified_summary.txt')
+  evalB = (await sessionB.evaluateMission())!
+  assert.equal(evalB.checkpoints[3]?.passed, false)
+
+  await sessionB.run('sacct')
+  evalB = (await sessionB.evaluateMission())!
+  assert.equal(evalB.completed, true, evalB.summary)
+
+  // Comments 4 & 5 regressions: scratch-io compact cleanup uses ~/rescue/checkpoints and avoids Lustre claims
+  const compactStep4 = evaluateScratchIoFrame(3, 1, 'scratch-stream', true)
+  const compactCleanupRows = compactStep4.entities['login-shell']?.rows ?? []
+  assert.ok(
+    compactCleanupRows.some(r => r.kind === 'code' && r.text === 'rm -rf ~/rescue/checkpoints'),
+  )
+  const scratchEntity = scratchIoStageSpec.entities.find(e => e.id === 'scratch-fs')!
+  assert.doesNotMatch(scratchEntity.part?.name ?? '', /lustre/i)
+  assert.doesNotMatch(scratchEntity.part?.detail ?? '', /lustre/i)
 })
